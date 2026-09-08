@@ -417,6 +417,16 @@ export function parseRunbookCsv(
     }
   }
 
+  // All-or-nothing, enforced here rather than left to the caller.
+  //
+  // Each validation branch above `continue`s past the offending entry, which on a
+  // multi-row file would otherwise return "the nine rows that were fine" alongside the
+  // error for the tenth. The import modal already refuses to write while any error
+  // stands, so that set was never reachable — but a partially applied runbook is the
+  // exact failure this module exists to prevent, and the guarantee belongs in the
+  // function rather than in the discipline of every future caller.
+  if (errors.length > 0) return { entries: [], errors, warnings };
+
   return { entries, errors, warnings };
 }
 
