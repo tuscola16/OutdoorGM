@@ -1,23 +1,25 @@
 # Roadmap — Data Model & Schema Spec
 
-> ## ⚠️ 2026-09-06b: everything below except **#86** is now built
+> ## ⚠️ 2026-09-08: everything through Tier 12 except **#86** is written
 >
-> This file was written as a *specification*. As of the Tier 12 build it is largely a
-> **record**: #84, #87, #88, #90, #91, #96, #97, #99 and #100 are all implemented, and each
-> section now opens with a note saying whether it shipped as written and what the build
-> changed. The canonical schema is [types/index.ts](types/index.ts) — where the two disagree,
-> the code is right and this file is stale.
+> This file was written as a *specification*. Through Tier 12 it is largely a **record**: #84,
+> #87, #88, #90, #91, #96, #97, #99 and #100 are all implemented, and each section opens with a
+> note saying whether it shipped as written and what the build changed. The canonical schema is
+> [types/index.ts](types/index.ts) — where the two disagree, the code is right and this file is
+> stale.
 >
-> **None of it is deployed and none of it has run.** See the deploy-order warning at the top
-> of [ROADMAP.md](ROADMAP.md), in particular that the `functions` deploy and the app build
-> must go out together: winner detection now advances a game into `phase: 'cleanup'`, which
-> no binary already in the field recognizes.
+> **None of it is deployed and none of it has run.** See
+> [Not yet deployed, not yet verified](ROADMAP.md#not-yet-deployed-not-yet-verified) in
+> [ROADMAP.md](ROADMAP.md), in particular that the `functions` deploy and the app build must go
+> out together: winner detection now advances a game into `phase: 'cleanup'`, which no binary
+> already in the field recognizes.
 >
-> **Tier 13 (#101–#116, added 2026-09-08) is the exception — none of it is built.** Those
-> sections are specifications again, not records: new collections `obligations` (#104),
-> `items` (#105), `redemptions` (#106), `rules` (#111) and `summary` (#112),
-> plus new callables `submitRedemption` / `reviewRedemption` (#106) and a third join code for the
-> `crew` role (#109).
+> **Tier 13 (#101–#116, added 2026-09-08) is mostly specification, not record.** Two exceptions:
+> **#103's runbook CSV is built** (the checkpoint CSV below is not), and **#101's authoring guard
+> is built** (the fire-once latch below is not). Everything else in the tier is unstarted — new
+> collections `obligations` (#104), `items` (#105), `redemptions` (#106), `rules` (#111) and
+> `summary` (#112), plus new callables `submitRedemption` / `reviewRedemption` (#106) and a third
+> join code for the `crew` role (#109).
 >
 > New collections this batch added, for the `Collections` map and the rules: **`roster`**
 > (#88, player-readable projection, server-write-only). New callables: **`armPlayerTrap`**
@@ -703,9 +705,11 @@ pure and shared by both GM surfaces through the Start-Game preflight.
 
 ## 101. Fire-once latch for all-players effects
 
-> **Not built.** Field-test finding from Stonedam Day 1 — a `timed` + `audience: 'all-players'`
-> entry re-broadcast on every crossing (three identical pushes for one announcement, twenty
-> minutes late). See [ROADMAP.md](ROADMAP.md) #101.
+> **The latch below is not built; the authoring guard at the end of this section is (2026-09-08),
+> along with #103's importer refusing the combination outright.** Field-test finding from Stonedam
+> Day 1 — a `timed` + `audience: 'all-players'` entry re-broadcast on every crossing (three
+> identical pushes for one announcement, twenty minutes late). See [ROADMAP.md](ROADMAP.md) #101.
+> **It is a defect and should ride the Tier 12 deploy rather than wait for the rest of Tier 13.**
 
 **No new schema.** `entryTrips/{userId}_{entryId}` (#67) is keyed per player per entry — right for
 an effect aimed at the crosser, wrong for one aimed at everyone, since twelve players through one
@@ -759,8 +763,13 @@ was reaching for nine times on Day 1.
 
 ## 103. CSV export & import for checkpoints and runbook
 
-> **Not built.** [ROADMAP.md](ROADMAP.md) #103 carries the rationale and the ordering (export
-> first). This is the column contract.
+> **The runbook CSV shipped 2026-09-08, as specified** — `web/src/services/csv.ts` +
+> `runbookCsv.ts` + `RunbookImportModal`, with contract tests in `runbookCsv.test.ts` covering a
+> round trip of all six real Day 1 entry shapes and thirteen failure paths. One addition the build
+> made: `createdAt` is **staggered by row index** on create, because priority ties break by
+> creation order and a batch would otherwise stamp every row in the same millisecond.
+> **The [checkpoints CSV](#checkpoints-csv) below is still outstanding.**
+> [ROADMAP.md](ROADMAP.md) #103 carries the rationale.
 
 **No backend.** `firestore.rules:168` already grants the GM full read/write on `runbook`, and
 `:159` the same on `checkpoints`. This is `web/` only — a parser, a validator, a dry-run diff and a

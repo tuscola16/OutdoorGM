@@ -21,6 +21,9 @@ import {
   uploadArenaOverlay, setMapOverlay, setGameMedia, resetPracticeGame, importCheckpoints,
 } from '@/services/gameService';
 import { parseGpxWaypoints, expandBoundary, type GpxParseResult } from '@/services/gpxImport';
+import { checkpointsToCsv } from '@/services/checkpointCsv';
+import { downloadCsv } from '@/services/csv';
+import { CheckpointImportModal } from '@/components/CheckpointImportModal';
 import { normalizeYoutubeUrl, normalizePhotosUrl } from '@shared/common/mediaLinks';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, Collections } from '@/services/firebase';
@@ -528,6 +531,25 @@ function SetupView({
   const [showRules, setShowRules] = useState(false);
   // GPX waypoint import — parsed file awaiting the GM's confirmation.
   const [gpx, setGpx] = useState<{ parsed: GpxParseResult; fileName: string } | null>(null);
+  // #103 checkpoint CSV — the picked file, awaiting the dry-run diff.
+  const [cpCsv, setCpCsv] = useState<{ name: string; text: string } | null>(null);
+
+  function exportCheckpointsCsv() {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const safe = (game?.name ?? 'game').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+    downloadCsv(`${safe}-checkpoints-${stamp}.csv`, checkpointsToCsv(checkpoints));
+  }
+
+  async function handleCheckpointCsvFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // let the same file be picked again after a fix
+    if (!file) return;
+    try {
+      setCpCsv({ name: file.name, text: await file.text() });
+    } catch (err) {
+      window.alert(friendlyError(err));
+    }
+  }
 
   async function handleGpxFile(file: File) {
     // Same #64 gate as map placement: without a boundary there's nothing to import into.
@@ -758,6 +780,35 @@ function SetupView({
               onChange={(e) => { const f = e.target.files?.[0]; if (f) handleGpxFile(f); e.target.value = ''; }}
             />
           </label>
+          {/*
+            #103: the checkpoint half of the CSV loop. Export is the load-bearing direction —
+            coordinates come from the map, and this is what makes the planning workbook's
+            location column trustworthy rather than hand-copied.
+          */}
+          <div style={{ display: 'flex', gap: 4 }}>
+            <button
+              className="btn btn--ghost"
+              style={{ flex: 1, justifyContent: 'center' }}
+              onClick={exportCheckpointsCsv}
+              disabled={checkpoints.length === 0}
+              title="Download these checkpoints as a spreadsheet"
+            >
+              ⬇ Export CSV
+            </button>
+            <label
+              className="btn btn--ghost"
+              style={{ flex: 1, cursor: 'pointer', justifyContent: 'center', textAlign: 'center' }}
+              title="Update names, radii, icons and positions from a spreadsheet"
+            >
+              ⬆ Import CSV
+              <input
+                type="file"
+                accept=".csv,text/csv"
+                style={{ display: 'none' }}
+                onChange={handleCheckpointCsvFile}
+              />
+            </label>
+          </div>
           {checkpoints.length > 0 && (
             <button className="btn btn--ghost" style={{ justifyContent: 'center' }} onClick={() => navigate(`/games/${gameId}/runbook`)}>
               Open Runbook editor →
@@ -816,6 +867,16 @@ function SetupView({
       )}
       {showRules && (
         <RulesModal gameId={gameId} initial={game?.rules ?? ''} onClose={() => setShowRules(false)} />
+      )}
+      {cpCsv && (
+        <CheckpointImportModal
+          gameId={gameId}
+          fileName={cpCsv.name}
+          text={cpCsv.text}
+          existing={checkpoints}
+          boundary={game?.boundary}
+          onClose={() => setCpCsv(null)}
+        />
       )}
       {gpx && game?.boundary && (
         <GpxImportModal

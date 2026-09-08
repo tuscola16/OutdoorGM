@@ -171,6 +171,31 @@ async function trapAdmitsVictim(
 }
 
 /**
+ * #101: has this entry already broadcast to the whole field?
+ *
+ * `entryTrips` is keyed per player per entry — right for a hazard aimed at the crosser,
+ * wrong for an announcement aimed at everyone, because twelve players through one site
+ * means twelve latches and twelve identical pushes. Stonedam Day 1 sent eight where three
+ * were meant. So an `all-players` effect gets a second, *game-scoped* latch: the entry has
+ * broadcast if any player has ever tripped it.
+ *
+ * The current crossing's own doc is filtered out rather than relied on not existing yet —
+ * this runs before the `create`, but the trigger is at-least-once and a retry would
+ * otherwise see the entry latch against itself.
+ *
+ * Only consulted for an `all-players` effect, so an ordinary single-target entry never pays
+ * for the read. The `entryId` index it needs is already in place for #97.
+ */
+async function alreadyBroadcast(
+  entryTripsCol: FirebaseFirestore.CollectionReference,
+  e: RunbookEntry,
+  userId: string
+): Promise<boolean> {
+  const prior = await entryTripsCol.where('entryId', '==', e.id).get();
+  return prior.docs.some((d) => d.id !== `${userId}_${e.id}`);
+}
+
+/**
  * #80: the marker audience for an entry's reveal-on-fire, or `undefined` when it reveals
  * nothing. `null` = every player; an array = only those uids. `targeted` falls back to the
  * triggerer when the entry isn't targeted, so a reveal is never silently a no-op.
@@ -840,6 +865,15 @@ export const onLocationUpdate = functions
         if (e.trapKitCode && e.armedAt && !(await trapAdmitsVictim(entryTripsCol, e, nowMs))) {
           continue;
         }
+        /**
+         * #101: an `all-players` announcement fires **once for the game**, not once per
+         * player. Checked before the latch write, and it does not skip the entry — the
+         * crossing really happened, so the trip is still recorded and the #73 GM feed still
+         * shows it. Only the broadcast and the pushes are withheld.
+         */
+        const broadcastSpent =
+          resolveAudience(effect) === 'all-players' &&
+          (await alreadyBroadcast(entryTripsCol, e, userId));
         try {
           // Denormalized so the GM notification feed (#73) reads it directly — one row per
           // entry that *actually* fired, with the delivered effect's kind/message.
@@ -857,7 +891,9 @@ export const onLocationUpdate = functions
         } catch {
           continue; // already tripped this entry — try the next-highest priority
         }
-        newArrivals.push({ checkpointName: cpName, playerName: location.displayName, event: effect });
+        if (!broadcastSpent) {
+          newArrivals.push({ checkpointName: cpName, playerName: location.displayName, event: effect });
+        }
 
         // #80: the entry can also put the checkpoint on the player map for good — the
         // marker carries only the label + location, never the effect body.

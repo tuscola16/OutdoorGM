@@ -665,6 +665,53 @@ export async function importCheckpoints(
   return points.length;
 }
 
+/**
+ * Write imported checkpoints (#103).
+ *
+ * **Merged by name, never by doc id**, because that is the only handle the sheet carries —
+ * see `checkpointCsv.ts` for why names are the contract. A row that matches a placed
+ * checkpoint updates it in place, which is what keeps its runbook entries attached: they
+ * reference `checkpointId`, so re-creating the doc instead would orphan every trap on that
+ * site.
+ *
+ * `updateDoc`, not `setDoc`: unlike the runbook, a checkpoint carries state the CSV does
+ * not express — the `reveal` rule, `revealedAt`/`revealedTo` once it has fired, and the #43
+ * practice `test` flag. A full replace would silently roll back a reveal that has already
+ * reached twelve players' phones.
+ *
+ * Already-revealed markers are re-synced afterwards so a renamed or moved site doesn't
+ * leave players staring at the old pin (#48). That runs outside the batch and per doc,
+ * which is fine: it is a handful of writes at a desk before a game, and each one is a
+ * no-op for a checkpoint that was never revealed.
+ */
+export async function importCheckpointRows(
+  gameId: string,
+  prepared: { id: string | null; checkpoint: Omit<Checkpoint, 'id'> }[]
+): Promise<{ created: number; updated: number }> {
+  const col = collection(db, Collections.GAMES, gameId, Collections.CHECKPOINTS);
+  let created = 0;
+  let updated = 0;
+  const resync: { id: string; updates: Partial<Omit<Checkpoint, 'id'>> }[] = [];
+
+  for (let i = 0; i < prepared.length; i += IMPORT_CHUNK) {
+    const batch = writeBatch(db);
+    for (const p of prepared.slice(i, i + IMPORT_CHUNK)) {
+      if (p.id) {
+        batch.update(doc(col, p.id), p.checkpoint as UpdateData<Checkpoint>);
+        resync.push({ id: p.id, updates: p.checkpoint });
+        updated++;
+      } else {
+        batch.set(doc(col), p.checkpoint);
+        created++;
+      }
+    }
+    await batch.commit();
+  }
+
+  for (const r of resync) await syncRevealedMarker(gameId, r.id, r.updates);
+  return { created, updated };
+}
+
 export async function updateCheckpoint(
   gameId: string,
   checkpointId: string,
