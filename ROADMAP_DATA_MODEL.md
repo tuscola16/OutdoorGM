@@ -1,6 +1,27 @@
 # Roadmap — Data Model & Schema Spec
 
-> ## ⚠️ 2026-09-08: everything through Tier 12 except **#86** is written
+> ## ⚠️ 2026-09-08: everything through Tier 13 except **#86** is written
+>
+> **This file is now a record, not a specification.** Every numbered section below describes
+> something that exists in the code. The canonical schema is
+> [types/index.ts](types/index.ts) — where the two disagree, the code is right.
+>
+> **Tier 13 added, and none of it has been deployed:** collections `obligations` (#104),
+> `items` (#105), `redemptions` (#106), `rules` (#111) and `summary` (#112); callables
+> `submitRedemption` / `reviewRedemption` (#106); the `obligationSweep` scheduler (#104); a
+> third join code `crewCode` and the `crew` role (#109); and fields on existing docs —
+> `RunbookEffect.obligation` (#104), `GameMember.spectator` (#102), `.rulesAckAt` (#111),
+> `.killedBy`/`.deathManifest` (#115), `.stealthNotifications` (#114), `Checkpoint.placedAt`
+> and friends (#110), `ScheduledEvent.assigneeId`/`.done*` (#109).
+>
+> ⚠️ **The Firestore rules have not been through the emulator.** #109 in particular re-decided
+> which `isGameMember` grants admit crew — `checkpoints`, `locations` and `roster` narrowed to
+> players; `scheduledEvents` opened to crew for reading and for three fields. That is the
+> highest-risk untested surface in the repo.
+>
+> ---
+>
+> ## (historical) 2026-09-08: everything through Tier 12 except **#86** is written
 >
 > This file was written as a *specification*. Through Tier 12 it is largely a **record**: #84,
 > #87, #88, #90, #91, #96, #97, #99 and #100 are all implemented, and each section opens with a
@@ -705,11 +726,14 @@ pure and shared by both GM surfaces through the Start-Game preflight.
 
 ## 101. Fire-once latch for all-players effects
 
-> **The latch below is not built; the authoring guard at the end of this section is (2026-09-08),
-> along with #103's importer refusing the combination outright.** Field-test finding from Stonedam
-> Day 1 — a `timed` + `audience: 'all-players'` entry re-broadcast on every crossing (three
-> identical pushes for one announcement, twenty minutes late). See [ROADMAP.md](ROADMAP.md) #101.
-> **It is a defect and should ride the Tier 12 deploy rather than wait for the rest of Tier 13.**
+> **Built 2026-09-08**, both halves — the latch below and the authoring guard at the end of this
+> section, along with #103's importer refusing the combination outright. Field-test finding from
+> Stonedam Day 1: a `timed` + `audience: 'all-players'` entry re-broadcast on every crossing, three
+> identical pushes for one announcement, twenty minutes late.
+>
+> One detail this section got exactly right and worth keeping: the latch **filters the current
+> crossing's own trip doc out** rather than relying on it not existing yet. The trigger is
+> at-least-once, and on a retry the entry would otherwise latch against itself.
 
 **No new schema.** `entryTrips/{userId}_{entryId}` (#67) is keyed per player per entry — right for
 an effect aimed at the crosser, wrong for one aimed at everyone, since twelve players through one
@@ -739,7 +763,7 @@ never runs the query, so the cost is confined to the case that needs it.
 
 ## 102. Spectator as a state, not a role
 
-> **Not built.** Extends #100's role-change bullet; see [ROADMAP.md](ROADMAP.md) #102. Most of the
+> **Built 2026-09-08.** `GameMember.spectator`, pinned in the rules exactly like `role`, honoured by `isSpectator()` as an alternative to the countdown. **Deviation:** the #88 roster projection deliberately did *not* gain the flag — during play it lists only the living, so a dead spectator has no row for one to sit on. The honesty fix lives in the GM's members list, which reads `members` directly. Extends #100's role-change bullet; see [ROADMAP.md](ROADMAP.md) #102. Most of the
 > capability is #99, which is written and undeployed.
 
 No new collection. Two deltas:
@@ -860,7 +884,7 @@ one.
 
 ## 104. Player obligations
 
-> **Not built.** [ROADMAP.md](ROADMAP.md) #104. The only genuinely new game mechanic in Tier 13.
+> **Built 2026-09-08.** Plus one thing this section did not anticipate: `rations/{uid}_{interval}` is one doc per window *by construction*, so "eat two rations" needed a `sequence`. Slot 0 keeps the original id and Storage path exactly, so nothing about an existing game moves; a second meal lands at `_1`. [ROADMAP.md](ROADMAP.md) #104. The only genuinely new game mechanic in Tier 13.
 
 A runbook effect can already say *"reach the top of stonedam within 10 minutes or be eliminated"*.
 Nothing tracks it. New collection:
@@ -922,7 +946,7 @@ outside the GM's memory.
 
 ## 105. The numbered-item registry
 
-> **Not built.** [ROADMAP.md](ROADMAP.md) #105.
+> **Built 2026-09-08.** `checkCard` is the immediate payoff, and every result is a **flag, never a rejection** — `assignedElsewhere` especially, since looting makes it legitimate. [ROADMAP.md](ROADMAP.md) #105.
 
 ```
 games/{gameId}/items/{itemId}          // itemId = `${kind}_${number}`, deterministic
@@ -955,7 +979,7 @@ distribution and nothing more.
 
 ## 106. Redemption — the generalized ration pipeline
 
-> **Not built.** [ROADMAP.md](ROADMAP.md) #106. Gated on #105.
+> **Built 2026-09-08.** [ROADMAP.md](ROADMAP.md) #106. Gated on #105.
 
 ```
 games/{gameId}/redemptions/{redemptionId}   // `${playerId}_${kind}_${number}` — idempotent re-submit
@@ -987,7 +1011,7 @@ GM has one inventory, and `armPlayerTrap` should stamp `consumedAt` on the match
 
 ## 109. Crew role
 
-> **Not built.** [ROADMAP.md](ROADMAP.md) #109. **Distinct from the “helper but not quite GM”
+> **Built 2026-09-08.** The audit this section warned about **found real bugs**: crew would have been auto-eliminated by the #11 starvation sweep, counted in the "N remain" toll, and eligible to be crowned winner. So it is expressed as a predicate rather than as care — `isPlayerRole` in `common/roles.ts`, mirrored in `functions/src/roles.ts`, plus `isGamePlayer` in the rules. [ROADMAP.md](ROADMAP.md) #109. **Distinct from the “helper but not quite GM”
 > role #99 superseded** — that was the *dead-player* case and stays closed. This is never-playing
 > crew, present from `setup`, who need the run sheet and not the map.
 
@@ -1008,7 +1032,7 @@ what turns the workbook's "Gus-only Cadence" tab into a filter rather than a sec
 
 ## 110. Placement verification
 
-> **Not built.** [ROADMAP.md](ROADMAP.md) #110. Feeds #100.
+> **Built 2026-09-08.** Building it surfaced an interaction the section did not: **#103's checkpoint importer could silently undo a survey**, because the sheet a GM re-imports was very likely exported before the walk. It now warns. [ROADMAP.md](ROADMAP.md) #110. Feeds #100.
 
 `Checkpoint` gains:
 
@@ -1035,7 +1059,7 @@ The GM/crew view is the checkpoint list filtered to unplaced sites — which is 
 
 ## 111. Structured rules
 
-> **Not built.** [ROADMAP.md](ROADMAP.md) #111. `game.rules` was `""` for the whole of Day 1.
+> **Built 2026-09-08.** The acknowledgement is **scroll-to-end, not a button** — a button records that someone tapped a button — and it projects into the roster as a boolean rather than the stamp, since *when* someone read the rules is nobody else's business. [ROADMAP.md](ROADMAP.md) #111. `game.rules` was `""` for the whole of Day 1.
 
 Keep `Game.rules` (free text) as the legacy field and add a subcollection, so old games render
 unchanged:
@@ -1061,7 +1085,7 @@ rather than a retype.
 
 ## 112. After-action summary
 
-> **Not built.** [ROADMAP.md](ROADMAP.md) #112. Retention itself is already handled by #100's
+> **Built 2026-09-08.** Also written on the close transition, for a game closed straight from `play` that never passes through `cleanup` — which is the path Day 1 would have taken. [ROADMAP.md](ROADMAP.md) #112. Retention itself is already handled by #100's
 > 2026-09-06b fix (arrivals and trip latches survive when `config.locationTrail` is on).
 
 One doc, written by `onGameCleanupStart` **before** any purge, so a game that ran with the trail off
@@ -1088,7 +1112,7 @@ predict.
 
 ## 113. Death-toll cadence
 
-> **Not built.** [ROADMAP.md](ROADMAP.md) #113.
+> **Built 2026-09-08.** The last-told count is read out of the broadcast history rather than a new field, because the per-death toll and the scheduled toll are the same announcement to a player. [ROADMAP.md](ROADMAP.md) #113.
 
 `GameConfig.playerCountBroadcast` becomes tri-state rather than boolean — `'off' | 'interval' |
 'on-death'` — with `boolean` still accepted and mapped (`true → 'interval'`) so existing games and
@@ -1107,7 +1131,7 @@ rules text (#111) has to match it.
 
 ## 114. Notification channels
 
-> **Not built.** [ROADMAP.md](ROADMAP.md) #114.
+> **Built 2026-09-08.** [ROADMAP.md](ROADMAP.md) #114.
 
 `UserProfile.stealthAlerts?: boolean`, denormalized onto the member doc by the existing
 `onUserPrefsWrite` trigger (#87) so the geofence's push path can read it without a second lookup —
@@ -1125,7 +1149,7 @@ mechanic wearing a settings toggle.
 
 ## 115. Kill attribution
 
-> **Not built.** [ROADMAP.md](ROADMAP.md) #115. Wants #105 for the manifest.
+> **Built 2026-09-08.** Write-once in the rules: a player may fill in a field that is still absent but never change one that is set — the guard is against *revising* a report, not against lying. [ROADMAP.md](ROADMAP.md) #115. Wants #105 for the manifest.
 
 ```ts
   // GameMember
@@ -1151,13 +1175,13 @@ collections. (Shipped no-schema items — 20–28, 48–56, 58's prerequisites, 
 [ROADMAP.md](ROADMAP.md) Built & removed callout and git history.)
 
 - **47** Maps-key restriction — Cloud Console ops task.
-- **107** Entry presets / bulk authoring — `web/` only. Presets are client-side templates that
+- **107** ✅ *Built 2026-09-08.* Entry presets / bulk authoring — `web/` only. Presets are client-side templates that
   emit ordinary `RunbookEntry` docs; storing them would be a second authoring surface to maintain
   for twelve rows of boilerplate. Shares #103’s validator.
-- **108** Sponsor gear distribution — generates targeted entries (`targeted` + `playerIds` +
+- **108** ✅ *Built 2026-09-08.* Sponsor gear distribution — generates targeted entries (`targeted` + `playerIds` +
   `revealOnFire: 'targeted'`, all shipped in #80/#96). A bulk-authoring screen over #103, no new
   fields.
-- **116** Bulk / random district assignment — `GameMember.district` already exists and the #5
+- **116** ✅ *Built 2026-09-08.* Bulk / random district assignment — `GameMember.district` already exists and the #5
   suppression is built. This is a roster-wide write plus a paste-a-column importer; the reason it
   matters is that **not one Day 1 member carries a district**, so a mechanic the game was designed
   around never ran.

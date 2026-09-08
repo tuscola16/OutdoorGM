@@ -10,22 +10,32 @@ store launch. Items are grouped by tier, roughly in build order. Numbers are **s
 reused**; a shipped item moves to the **Built & removed** callout below (one-line summary; full
 detail in git + the README) rather than being renumbered.
 
-> ## ⚠️ Where this stands (2026-09-08)
+> ## ⚠️ Where this stands (2026-09-08, end of the Tier 13 build)
 >
-> **Everything through Tier 12 except #86 is written; none of it has been deployed or run.** Treat every
-> "Built" note in this file as *written and reviewed*, never as *seen working* — the deploy order
-> and the first-run list are in **[Not yet deployed, not yet verified](#not-yet-deployed-not-yet-verified)**
-> immediately below. **The `functions` deploy and the app build must go out together**: deploying
-> the functions first strands every existing install the moment a game ends.
+> **Everything through Tier 13 is written except #86; none of it has been deployed or run.**
+> Treat every "Built" note in this file as *written and reviewed*, never as *seen working* —
+> the deploy order and the first-run list are in
+> **[Not yet deployed, not yet verified](#not-yet-deployed-not-yet-verified)** immediately below.
+> **The `functions` deploy and the app build must go out together**: deploying the functions
+> first strands every existing install the moment a game ends.
 >
-> **Tier 13 has started.** #103's runbook CSV export/import is written (web-only), and #101's
-> authoring guard rode with it. The rest of the tier — including #103's checkpoint half — is not
-> started.
+> Tier 13 added five collections (`obligations`, `items`, `redemptions`, `rules`, `summary`),
+> three callables (`submitRedemption`, `reviewRedemption`, plus the `obligationSweep`
+> scheduler), a third join code, and **a new `crew` role that touched every `role !== 'gm'`
+> check in the codebase**. The rules file grew accordingly and has *not* been through the
+> emulator — see #109's note, which is the one item in the tier that genuinely wants it.
 
-Open work, in one place: the **deploy + first-run verification** below; the field measurements
-under **#82** and **#100**; the two Day 1 findings **#101** (its fire-once latch half) and **#102**;
-the rest of **Tier 13** (#103's checkpoint half, #104–#116); the **#86** research spike; and the
-deferred public-launch gating (#46/#47). Tier 11 is closed and **#57** per-GM teams is dropped.
+**Open work, in one place.** Everything below is either a **field measurement** (which needs a
+game, not a keyboard), the **deploy + first-run verification**, or the **#86 spike**:
+
+- the deploy and first-run pass below — the only thing standing between all of this and a game;
+- the field measurements under **#82** (gate constants) and **#100** (step length, fix-gap length),
+  both of which come out of one captured game for free;
+- **#86**, whose OTA question is now answered (see the item) and which is therefore smaller than
+  it was;
+- the deferred public-launch gating (**#46**/**#47**), parked.
+
+Tier 11 is closed and **#57** per-GM teams is dropped.
 
 > **Built & removed** (retired numbers, never reused — one-line summaries; full detail in git
 > history + the [README](README.md#features)):
@@ -105,6 +115,42 @@ deferred public-launch gating (#46/#47). Tier 11 is closed and **#57** per-GM te
 >   haptic count fired entries rather than `arrivals.length`. Retired **#55**
 >   `reNotifyAwayCooldownMinutes` with it (kept `@deprecated` so legacy game docs still typecheck).
 >   *Still unverified in the field — see the first-run list.*
+> - **101–116** — **Tier 13, the 2026-09-08 planning & authoring build** (every item except
+>   **#86**, still open below). Read against the event planning workbook and the Stonedam Day 1
+>   record, the tier's through-line was that *the app runs the game well and plans it badly*.
+>   - **#101** the fire-once latch — an `all-players` announcement fires once for the game, not
+>     once per crossing; Day 1 sent eight pushes where three were meant. Plus the authoring guard
+>     and the importer's refusal of `timed` + `all-players`.
+>   - **#102** `GameMember.spectator` — sight without the console, because nine of twelve tributes
+>     were promoted to GM minutes after dying just to watch the map.
+>   - **#103** CSV export/import for the runbook *and* checkpoints, all-or-nothing, deterministic
+>     ids, dry-run diff. The checkpoint half closes the loop: pins → export → author in Sheets →
+>     import → preflight.
+>   - **#104** player obligations — orders with a deadline the server tracks (`reach` closed by a
+>     confirmed crossing, `rations` by the ration loop), a ticking card for the player, a countdown
+>     column for the GM. **Expiry never eliminates.** The one place it changes an existing rule is
+>     the #11 starvation sweep, which now asks for what is owed rather than assuming one.
+>   - **#105** the numbered-card registry (`items`) — the workbook's four card columns as one
+>     inventory, plus `checkCard` flags on the ration review and the Drop Plan tab's supply
+>     forecast as a query.
+>   - **#106** redemption (`redemptions`) — photograph a voucher or medkit, GM approves, the card
+>     is spent and a #104 deadline is cancelled. Removes the WhatsApp channel rules 37–38 ran on.
+>   - **#107** entry presets — four templates drawn from shapes Day 1 typed by hand, applied across
+>     a multi-select; **#116** bulk/random districts, because not one Day 1 member doc had one.
+>   - **#108** sponsor gear in bulk — the gear table as targeted drops that name the item, instead
+>     of "message the GM to arrange delivery".
+>   - **#109** the `crew` role + a third join code + run-sheet check-off. The `role !== 'gm'`
+>     audit found real bugs — crew would have been auto-starved and could have been crowned winner.
+>     `isPlayerRole` now has one definition (`common/roles.ts`, mirrored in `functions/`).
+>   - **#110** placement verification — walk the sites, record where you actually stood; the pin
+>     moves and `placedFrom` keeps the difference computable, which feeds #100.
+>   - **#111** the numbered rulebook (`rules`), searchable mid-game, with a scroll-to-end
+>     acknowledgement. `game.rules` was the empty string for the whole of Day 1.
+>   - **#112** the after-action report (`summary`), written before the purge. **The rows that earn
+>     it are the zeros.**
+>   - **#113** the death toll fires only when the count has changed; **#114** stealth
+>     notifications, which is rule 27 as a switch; **#115** kill attribution + the death manifest,
+>     which is rule 21's second half.
 > - **84–85, 87–99** — **Tier 12, the 2026-09-06 post-game review**: every item except **#86**, which
 >   is still open below. The `cleanup` phase between victory and close — winner announced at victory,
 >   ration photos purged there, every checkpoint projected as a marker, mutual visibility, and any
@@ -134,37 +180,55 @@ deferred public-launch gating (#46/#47). Tier 11 is closed and **#57** per-GM te
 
 ## Not yet deployed, not yet verified
 
-Nothing from Tier 12 — or the outstanding halves of #83, #92, #94 and #100 — has been deployed or
-run on a device. Everything typechecks across all three surfaces (mobile, `functions/`, `web/`) and
-the Firestore rules validate. That is all.
+**Nothing from Tier 12 or Tier 13 has been deployed or run on a device.** Everything typechecks
+across all three surfaces (mobile, `functions/`, `web/`) and 158 unit tests pass. That is all
+that is true.
+
+⚠️ **The Firestore rules have NOT been through the emulator.** They are brace-balanced and each
+block was written against the existing patterns, but the `firebase` CLI was not available in the
+session that wrote Tier 13, and that tier added five collections and a **third role** whose whole
+point is to be denied things. Run `firebase emulators:start` and exercise a crew login before
+deploying — this is the highest-risk untested surface in the repo.
 
 **Three things must happen together, in this order.**
 
-1. **`firebase deploy --only firestore`** — the rules gained the #99 spectator predicate, the
-   `outAt` server-clock pin, the #88 `roster` collection, the #84 cleanup carve-outs and the #90
-   soft-delete read guard. Several clients depend on them.
-2. **`firebase deploy --only functions`** — six new functions (roster ×2, cleanup-phase ×2, traps,
-   prefs, delete-sweep, undo-delete) plus changes to the geofence, members and cleanup triggers.
-   This also finally deploys the **#94 dead-player geofence guard**, written and undeployed since
-   2026-09-06 — and the client half of #94 *depends* on it.
+1. **`firebase deploy --only firestore`** (and `--only storage`). The rules gained: #99's
+   spectator predicate and the `outAt` server-clock pin; the #88 `roster`; #84's cleanup
+   carve-outs; #90's soft-delete guard; and from Tier 13 — `obligations`, `items`,
+   `redemptions`, `rules` and `summary`; #102's `spectator` pin; #115's write-once death
+   report; and **#109's re-decided member grants** (`checkpoints`, `locations` and `roster`
+   narrowed from any member to players; `scheduledEvents` opened to crew for reading and for the
+   three `done*` fields). `storage.rules` gained the #106 redemption path.
+2. **`firebase deploy --only functions`** — the Tier 12 six (roster ×2, cleanup-phase ×2, traps,
+   prefs, delete-sweep, undo-delete), plus Tier 13's `obligationSweep`, `submitRedemption` and
+   `reviewRedemption`, plus changes to the geofence, members, rations, starvation, run-sheet,
+   cleanup and prefs triggers. This also finally deploys the **#94 dead-player geofence guard**,
+   written and undeployed since 2026-09-06 — and the client half of #94 *depends* on it.
 3. **A new build, rolled out to everyone.** ⚠️ **Not optional and not independent.** Winner
-   detection now advances a game to `phase: 'cleanup'`, a value no binary in the field recognizes.
-   `gamePhase()` clamps unknown phases from here on, but that fix cannot reach a build that already
-   shipped: an installed APK will land on no phase branch at all. **Deploying the functions before
-   the build is out strands every existing install the moment a game ends.**
+   detection advances a game to `phase: 'cleanup'`, a value no binary in the field recognizes.
+   `gamePhase()` clamps unknown phases from here on, but that fix cannot reach a build that has
+   already shipped: an installed APK will land on no phase branch at all. **Deploying the functions
+   before the build is out strands every existing install the moment a game ends.**
 
 **Then a first run.** [TESTING_CHECKLIST.md](TESTING_CHECKLIST.md) (#58) covers the single-game
-surface pass; the things that most want eyes on a device or in a browser:
+surface pass. What most wants eyes on a device or in a browser:
 
-- **a bare crossing going silent while a hazard still pushes** (#83) — the item's only open thread,
-  and it needs a device inside a checkpoint radius;
-- **a death** → #89's screen, #99's countdown, #88's roster losing the row;
+- **a crew login** (#109) — the largest rules change here, and the one whose failure mode is
+  silent. Confirm a crew member sees the run sheet, can tick their own row, and is *denied* the
+  map, the roster and the runbook.
+- **a bare crossing going silent while a hazard still pushes** (#83) — still the oldest open
+  thread, and it needs a device inside a checkpoint radius.
+- **an obligation** (#104): fire a hazard carrying one, watch the player's countdown, satisfy it by
+  walking to the site, then let another expire and confirm **nobody is eliminated**.
+- **a death** → #89's screen with #115's picker, #99's countdown, #88's roster losing the row.
 - **a `cleanup` transition** → everyone visible, every checkpoint a marker, a drop ticked off by a
-  *player*;
-- **arming a trap kit** (#97) and **the join QR** on a GM phone, scanned from another phone (#92);
-- **the web runbook filters** (#98a) — built 2026-09-06, **still never exercised in a browser**.
-  The dev server serves the screen with no console errors, but reaching the Runbook needs a GM
-  login and signing in is done by hand.
+  *player*, and the #112 report written before anything is purged.
+- **arming a trap kit** (#97), **redeeming a medkit against a deadline** (#106), and **the join QR**
+  on a GM phone scanned from another phone (#92).
+- **the web GM surfaces** — the Tier 13 modals (rulebook, registry, redemptions, presets, sponsor
+  gear, districts, after-action) have never been opened in a browser, and neither has #98a's
+  runbook filter bar. The dev server serves them with no console errors, but reaching them needs a
+  GM login and signing in is done by hand.
 - **Get everyone onto one build first.** Stonedam Day 2 ran `buildVersion` 11, 15 and 16
   simultaneously, which confounds every measurement taken during it.
 
@@ -370,78 +434,52 @@ game; `locationTrail` was **off**, so gap lengths are still unmeasured.
   analysis. #91's `everPlayer`/`playerRun` fixed that going forward; older member docs did not get
   the history. (#102 is the reason the promotions happened at all.)
 
-**101. Global announcements fire on a crossing, not on the clock.** Found 2026-09-08 in the
-Stonedam **Day 1** record (`games/6kX2agUKJeLkQeu78Zoh`, 2026-09-05 13:12:29Z → 14:39:54Z) — a
-different game from #100's Day 2, and one whose `broadcasts` are still intact.
-
-The five voucher stations and both gear drops were authored as `timed` runbook entries with
-`effect.audience: 'all-players'`. A runbook entry fires on a **crossing**; the window only gates
-whether that crossing counts. So every player who walked into the site while the window was open
-re-broadcast the same announcement to the entire field — and nobody walking in meant no
-announcement at all:
-
-- *"The Voucher Station at The Cliff Wall…"* — 14:29:03, 14:31:14, 14:34:03. Three identical pushes.
-- *"The First Gear Drop can be found at The Cairn"* — `startAt` minute 60 (= 14:12:29), actually sent
-  **14:32:21, 14:32:27, 14:34:43**. Twenty minutes late, then three times, two of them six seconds
-  apart (two players arriving together).
-- *"The Voucher Station at The Isolated Beach…"* — 13:54:39 and 13:59:12.
-
-Eight pushes where three were meant. The cost is in the record too: at **14:16:16** the GM
-hand-typed a `gm-message` — *"Drop one at rhe cairn is still unclaimed"* — because the announcement
-naming that drop had not fired and would not for another sixteen minutes.
-`config.tripIntervalMinutes: 2` is what let the repeats through, but the cooldown is not the bug.
-
-> **Built (2026-09-08), the authoring half — the second of the two fixes below.** `EntryEditor` now
-> warns when `trigger: 'timed'` and `audience: 'all-players'` are set together, pointing at the run
-> sheet and the #44 voucher preset, and **#103's importer refuses the combination outright** rather
-> than reproducing the defect five times from one paste.
-
-**Outstanding: the fire-once latch (fix 1).** An `all-players` effect needs a game-scoped latch,
-independent of the per-player trip cooldown — `entryTrips` is keyed per player per entry, which is
-correct for a hazard aimed at the crosser and wrong for a broadcast aimed at everyone. The query it
-needs already exists (#97's `trapAdmitsVictim` reads `entryTrips` by `entryId`); the ordering
-detail is in [ROADMAP_DATA_MODEL.md](ROADMAP_DATA_MODEL.md#101-fire-once-latch-for-all-players-effects).
-**This is a defect and should ride the Tier 12 deploy, not wait for the rest of Tier 13.**
-
-**102. Dead players get promoted to GM, and that hands them the whole console.** Extends #100's
-role-change bullet, which recorded the *symptom* on Day 2 and fixed the data-durability half with
-#91's `everPlayer`/`playerRun`. Day 1 shows it is not incidental: **nine of the twelve tributes**
-carry `role: 'gm'`, and every one of those member docs was written minutes *after* that player died
-— Kurt out 14:06:25 / doc 14:21:53, James out 14:08:45 / doc 14:12:03, Big DAWG out 14:00:23 / doc
-14:11:57, and six more on the same pattern.
-
-So it is a deliberate, repeated workaround: promote the dead so they can watch the map. **#99 is
-the feature they were reaching for**, and it is written but undeployed — this is the field evidence
-that it belongs *in* the first deploy rather than behind it. Two residuals #99 does not close:
-
-- **Promotion grants far more than sight.** Elimination, `fireRunbookEntry`, undelayed live
-  positions, and the entire runbook — the secrets a spectator must never see. A GM who wants to be
-  generous has exactly one control and it is much too coarse.
-- **The roster silently changes meaning.** A promoted player reads as a GM, so the "who is actually
-  playing" glance a GM takes during play stops being true. #88's roster needs a distinct
-  **spectator** state, and the #85 action menu should offer "let them spectate" so role promotion
-  stops being the nearest available thing.
-
 ---
 
-## Tier 12 — closed except #86
+## Still open — #86, the platform spike
 
-Sixteen items from the 2026-09-06 post-game review and the player/GM emails of the same day.
-**#84–#85 and #87–#99 are written** (see the Built & removed callout, and the deploy/verify section
-above — none of it has run). One item was deliberately left:
+Tiers 12 and 13 are otherwise written (see the Built & removed callout). One item remains, and
+its own entry said to answer a question before prototyping anything. **That question now has an
+answer**, which is most of what this section is.
 
 **86. [Research] Move game logic out of the app shells.** *A real spike with a prototype, not a
-paper exercise.* Two drivers, and both were named: the cost of authoring every rule twice
-([services/gameService.ts](services/gameService.ts) at 987 lines against
-[web/src/services/gameService.ts](web/src/services/gameService.ts) at 771, with `common/` holding
-only a handful of genuinely shared modules), **and** having to ship an app update — and chase
-everyone onto it — for what was only ever a messaging change.
+paper exercise.* Two drivers were named: the cost of authoring every rule twice, **and** having to
+ship an app update — and chase everyone onto it — for what was only ever a messaging change.
 
-> **Evaluate re-enabling OTA updates first.** The second driver is the sharper one and it may not
-> need an architecture at all: `updates.enabled` was turned **off** deliberately (2026-06-19) after
-> the install-over crash loop, and turning it back on addresses "I just wanted a quick messaging
-> update" far more cheaply than server-driven UI. If OTA covers it, this item shrinks to the
-> code-duplication half. Answer that question before prototyping anything.
+> ### The OTA question, answered (2026-09-08)
+>
+> **The crash loop that disabled OTA was a development hazard, not an OTA-in-production hazard —
+> and the config already carries the guard against it.**
+>
+> `updates.enabled` was turned off in `deabebc` (2026-06-19). Its own commit message states the
+> root cause precisely: *"Android keeps app data across an install-over, and expo-updates loads the
+> previous build's cached JS bundle, which is incompatible with the new native binary
+> (globalThis.expo missing → 'main' not registered → error-recovery reload loop)."*
+>
+> That is a **stale-cache-meets-new-native-binary** mismatch. It is not what an OTA update does:
+> an OTA ships JS to a binary that has not changed. The mismatch arises when the *binary* changes
+> underneath a cached bundle — which is exactly the install-over-a-dev-build loop, repeated at the
+> same version, many times a day.
+>
+> And `app.json` still sets `runtimeVersion.policy: "appVersion"`. That policy is the mechanism
+> that prevents the production case: an update only reaches binaries whose `version` matches the
+> one it was published from, so a native change that bumps the version is unreachable by the old
+> channel's bundles. The crash loop happened *because development rebuilds keep the same
+> `version`*, which is the one situation the policy cannot separate.
+>
+> **Recommendation: re-enable OTA, with one discipline.** Bump `expo.version` on any build that
+> changes native code — which the iOS notes already require for TestFlight anyway. Keep it off in
+> dev, or accept that a dev install-over may need the `pm clear` recovery that is already
+> documented.
+>
+> **Not flipped here.** This changes runtime behaviour for every installed copy of the app and
+> needs a build to take effect; that is the user's call, not a side effect of a roadmap item. The
+> flag is one line in `app.json`.
+
+**What that leaves.** The messaging-change driver is answered by OTA and does not need an
+architecture. **This item therefore shrinks to the code-duplication half** — and that half has
+grown since the item was written: `services/gameService.ts` is now 1331 lines against `web/`'s
+1194, though `common/` has also grown to ten shared modules (`roles.ts` was #109's).
 
 The remaining question is whether the server can deliver a **generic, event-shaped state** — a
 phase, things to show, actions the caller may take, typed notifications — that the shells render
@@ -449,260 +487,12 @@ without knowing what a hazard, a ration window or a district *is*. Weigh against
 client-side regardless (location capture, permissions, camera, background tasks, maps) and against
 its real cost: the schema becomes an API contract with old binaries in the field.
 
----
-
-## Tier 13 — 2026-09-08 planning & authoring
-
-Fourteen items from two sources read together: the **event planning workbook** ("Hunger Games
-Materials 2026", 14 tabs) and the **Stonedam Day 1 game record** in Firestore. The workbook is the
-spec for what the app does not do — every column of numbers in it is a data model that lives in a
-spreadsheet, and every rule written to compensate for the app is a feature request. The game record
-says which of those actually cost something on the day.
-
-**The through-line: the app runs the game well and plans it badly.** Tier 12 aimed at the live
-surface and hit it. What is still on paper is everything that happens *before* Start and *after*
-Close — authoring 33 runbook entries by hand the night before, reconciling numbered cards against a
-sheet during play, and having no record afterwards of how far the plan actually got.
-
-Three facts from the record shape the tier:
-
-- **`game.rules` is the empty string.** All 38 rules — seven sections, briefed twice, closed with
-  *"PLEASE RE-READ THE ENTIRE RULE SET"* — stayed in the workbook. The app has a rules field and it
-  went unused.
-- **The ration card numbers in Firestore match the workbook exactly** (Aaron 33, Payne 35, Tappan
-  24, Kurt 23, Chris 27, Joe 31 then his second card 32, James 26 then 25). Twenty submissions,
-  every one marked `valid` — a GM approving photos by eye against a spreadsheet. The mapping is
-  deterministic, which is what makes #105 an import rather than a new authoring burden.
-- **The game ran 87 minutes of a planned 210.** No deaths for 46 minutes, then eleven in 41.
-  Voucher sites 3–5, the second gear drop and the entire end-game never happened. The workbook's
-  pacing model (1–2 deaths per 30-minute window, evenly spread) was wrong in a specific, learnable
-  way — and the app holds the only measurement of it.
-
-**Build order — the importer first, because most of the rest is authored through it:**
-
-1. ✅ **#103** the runbook CSV — export, import, dry-run diff, contract tests. **Done 2026-09-08**;
-   the checkpoint CSV half is not.
-2. **#107** presets + bulk authoring and **#116** bulk districts — the same authoring problem at a
-   smaller scale, and #107 reuses #103's validation.
-3. **#105 → #106** the card registry, then redemption. #105 gates #106.
-4. **#104** player obligations — the largest item, and the only genuinely new game mechanic.
-5. **#111** rulebook, **#114** stealth notifications, **#113** toll cadence — cheap and independent.
-6. **#112** after-action report and **#115** kill attribution — both want a captured game first.
-7. **#108** sponsor distribution, **#109** crew role, **#110** placement verification — the
-   remaining paper.
-
-**103. Import a runbook (and checkpoints) from CSV.** The night before Day 1, 33 runbook entries
-were hand-authored between 19:46 and 20:13, and one more (`trap 5`, carrying an eight-player target
-list) at **14:02 during live play**. Twelve of the 33 are near-identical "Found: *place*" entries.
-That is the workbook's Traps and Drop Plan tabs being retyped into a web form.
-
-> **Built (2026-09-08) — the runbook half, web-only as designed.** No callable, no rules change, no
-> build: `firestore.rules` already grants the GM read/write on `runbook`.
-> - `web/src/services/csv.ts` — RFC 4180 parse/serialize. Splitting on `,` was never an option; the
->   payload is prose a GM wrote, and Day 1's voucher-itinerary boon is a five-line string. BOM on
->   write (Excel mis-decodes the em-dashes without it), stripped on read.
-> - `runbookCsv.ts` — the column contract. **One row per queue slot, merged on `key`**, which is the
->   only encoding that expresses a sparse `queueSlots` without a mini-syntax inside a cell, and it
->   lands directly on the Traps tab whose "Give to person number" column *is* the ordinal. The CSV is
->   **1-based**, `queueSlots` is 0-based; the import subtracts, because the sheet is already written
->   the way a GM thinks.
-> - **Validation is all-or-nothing**, and ambiguous checkpoint names are fatal (Day 1 had `red 4` /
->   `red 8` / `yellow 5` / `blue 3`). A partially applied runbook is worse than none: the missing
->   half is invisible until a player walks into a site mid-game and nothing happens.
-> - **Idempotent by construction.** Entries are written at `imp_<slug(key)>` via `setDoc`, so a
->   re-import updates rather than duplicating — and the prefix is a safety boundary: an import can
->   only touch its own namespace, never an entry authored by hand in the editor. `createdAt` is
->   preserved on update and staggered by row index on create, since priority ties break by creation
->   order and a batch stamps every row in the same millisecond.
-> - **Refuses `timed` + `all-players`** until #101's latch lands, per that item.
-> - **Never imports `trapKitCode`** — a GM typing codes into a shared sheet picks weak ones and the
->   sheet becomes the leak. Import the entries, let the app generate the codes, then *export* them
->   for printing.
-> - **Player targeting rides on #96.** The CSV carries `targeted: true` and the entry stays inert
->   until people are assigned; it expresses intent, never identity.
-> - Export CSV / Import CSV in the Runbook header; `RunbookImportModal` parses on open and writes
->   nothing until the GM has seen the diff, marking each row NEW or UPD. Errors block; warnings
->   (priority ties, inert targeted entries, `max_victims` without a kit) show and don't.
-> - Contract tests in `runbookCsv.test.ts`: a round trip of all six real Day 1 entry shapes is
->   field-for-field identical, and thirteen failure paths each abort with a readable message and
->   write nothing.
-
-**Outstanding: the checkpoints CSV.** Their coordinates come from the map, not a sheet, so the loop
-is **place pins on the web map → export checkpoints CSV → fill in behaviour columns in Sheets →
-import runbook CSV → dry-run diff → `startGamePreflight`**. The checkpoint *export* is what makes
-the workbook's location column trustworthy rather than hand-copied, and it is the piece that is not
-written. Column contract in
-[ROADMAP_DATA_MODEL.md](ROADMAP_DATA_MODEL.md#103-csv-export--import-for-checkpoints-and-runbook).
-
-**104. Player obligations — orders with a deadline the app actually tracks.** Four hazards in Day 1
-issued a real-world deadline the app has no concept of:
-
-> *"Go to the bathrooms within 10 minutes or die."*
-> *"Go get them at the docks from your sponsor within 10 minutes or you are dead."*
-> *"Make your way to the top of stonedam within the next 10 minutes or be eliminated."* (the mass version)
-> *"You will have to eat two rations during this time interval or die from dehydration."*
-
-Today a GM has to remember that a named player was told at 13:49 to reach a named place by 13:59,
-and then check. The server already runs every crossing against every checkpoint and already knows
-each player's position; this is mostly wiring, not new machinery.
-
-**Two kinds, one model.** An obligation is a row on a player with a deadline and a satisfaction
-condition: *reach checkpoint Y* (satisfied by a crossing) and *submit N rations this window*
-(satisfied by the ration loop, and a direct modifier on the #11 starvation sweep). Both are created
-by a runbook effect firing, both surface as a live countdown on the player's screen and a column on
-the GM roster, and both resolve to satisfied or expired. **Expiry does not auto-eliminate** — it
-raises the case to the GM, the way `starvationMode: 'gm-confirmed'` already does, which is the
-setting Day 1 actually ran. Schema in
-[ROADMAP_DATA_MODEL.md](ROADMAP_DATA_MODEL.md#104-player-obligations).
-
-Every one of those four hazards also ends *"can be cancelled by a medkit"* — the app is currently
-advertising a mechanic it does not implement. #106 is the other half of this item.
-
-**105. The numbered-item registry.** Four tabs of the workbook carry the same four columns —
-`ration number`, `voucher number`, `medkit number`, `trapkit number` — across starting gear, midgame
-gear, prepositioned drops and stores; and Drop Plan rows 33–46 then do supply arithmetic by hand
-(*"maximum theoretically needed 72 / estimated need 44 / total available 53"*).
-
-The app has exactly one card field — an optional number on a ration submission — and
-`enforceUniqueRationCards` catches a *repeat*. Nothing checks that a number is real, that it was
-ever put in the field, or that it belongs to the player holding it. The registry is a collection of
-numbered items with a kind, an optional assigned holder, an optional placement, and a consumed
-stamp.
-
-**The primitive already exists**: `RunbookEntry.trapKitCode` is a numbered physical card redeemed by
-code, single-use, never enumerable by a client. #105 generalizes it to the other three kinds, and
-the live supply forecast the Drop Plan tab was estimating falls out of it for free.
-
-**106. The redemption loop — medkits, vouchers, and the end of the WhatsApp channel.** Rules 37–38
-and the morning-of sheet route two mechanics entirely outside the app: *"send Shannon a photo of the
-trap card via whatsapp or text, wait for confirmation…"* and *"send a photo of the medkit and rip up
-the medkit, or we will trigger the trap consequences."*
-
-**#97 already closed the arming half** — `armPlayerTrap` takes the code, resolves the site from the
-player's own last fix, and honours an exclusion list, which is exactly what rule 37 asks for. What
-is left is *consumption*: photograph a numbered card, have a GM approve it, and have that approval
-do something. It is the ration pipeline — live camera capture, Storage upload, GM valid/reject —
-generalized from one item kind to four, and the thing it does is cancel an obligation from #104.
-
-This removes the last out-of-app channel, and with it a single human who was simultaneously running
-medical, traps and medkits.
-
-**107. Entry presets and bulk authoring.** Twelve of Day 1's 33 entries are the same entry twelve
-times: `fixed-order`, `defaultNone: true`, `revealOnFire: 'triggerer'`, priority 2, one flavour line
-each. The hand-authoring shows in the result — some fall back to `effect.kind: 'gm-notify'`, some to
-`'notify'`, and one to `'notify'` with **no message at all**, which is a silent no-op nobody
-intended.
-
-A **cache-site preset** applied across a multi-select of checkpoints collapses the hour and removes
-the inconsistency at the same time. Reuses #103's validation, and the `trap 5` entry authored at
-14:02 *during play* is the case a preset most obviously serves.
-
-**108. Sponsor gear distribution, in bulk.** The workbook's starting and midgame tabs are 12 players
-× specific gear, and rule 34 requires drops *"clearly marked with the name of the person intended to
-receive it."* The app can already do the delivery — `revealOnFire: 'targeted'` plus a targeted push
-is exactly the shape — but a GM would hand-author roughly 24 entries the night before. So instead
-Day 1 shipped four entries reading *"An anonymous sponsor has gifted you a weapon. **Message the GM
-to arrange delivery.**"* and a human handoff.
-
-Tellingly, the workbook's own "Sponsor Distributor" and "Where" columns are **blank**: that step did
-not happen on the day. Paste the per-player gear table, generate the targeted entries and the
-pushes. This falls out of #103 plus #107 more than it is its own build.
-
-**109. A crew role, and check-off on the run sheet.** The workbook has a whole tab — "Gus-only
-Cadence" — that is nothing but the run sheet filtered to one person, and the main cadence tab splits
-rows between two names in a "Responsible Party" column.
-
-The crew *were* in the app on Day 1 — as GMs. That is the gap: "helper" and "game master" are one
-role, so running a voucher site requires the full console (see #102 for the other cost of that).
-
-**This is not the role #99 superseded.** #99 dropped *“helper but not quite GM”* for the
-**dead-player** case — someone eliminated mid-game who can now be sent to deploy a drop — and that
-case stays closed: a dead player keeps `role: 'player'` and gains a read-only arena view. #109 is
-the **never-playing** crew, who exist from `setup` onward, were on the island before anyone joined,
-and need the run sheet rather than the map. The two do not overlap and the spectator view does not
-serve this one.
-
-Two parts: a **limited crew role** with the run sheet and neither map nor runbook, and **check-off
-on run-sheet rows** so a GM can see "Voucher Site 3 live ✅ 11:29 by Aaron". Today the run sheet
-fires automatically and nobody confirms the physical action happened.
-
-**110. Placement verification for the pre-set.** Two P0 rows in the workbook's to-do tab were still
-unchecked at game time: **"prep drops"** and **"Re-check all sponsorship drops."** The Drop Plan tab
-names 15 physical sites with contents manifests, pre-set by three people the day before.
-
-A placement mode — walk to each checkpoint, tap "placed", record the **actual** GPS at placement
-along with the contents — replaces that checklist and quietly serves #100: a surveyed coordinate
-beats one guessed on a map, and some geofence error starts there rather than in the fix.
-
-**111. A structured rulebook, and an acknowledgement.** 38 numbered rules across seven sections
-(GENERAL / FOOD / COMBAT / COMMUNICATION / SAFETY / SPONSORSHIP / ARENA), delivered at an evening
-briefing, repeated in a morning-of tab, and closed with *"PLEASE RE-READ THE ENTIRE RULE SET before
-we play tomorrow."* **`game.rules` in the Day 1 record is `""`.** The app stores free text and shows
-it once in the tutorial; nothing is reachable mid-game.
-
-Sectioned, numbered and searchable during play, plus a **read-and-acknowledged flag visible in the
-#88 roster**, turns a recurring briefing problem into a screen. `cloneGame` (#65) already carries a
-game forward, which is what makes "update the rules with lessons learned" — an actual row in the
-workbook's to-do tab — a diff rather than a retype.
-
-Worth recording while writing them: several rules exist *only* because the app cannot enforce
-something (rule 29's "keep all other apps closed" is #77/#82; rule 21's duplicate death report is
-#115). Those are the backlog in disguise.
-
-**112. The after-action report.** Day 1 planned 210 minutes and ran 87. No deaths for the first 46
-minutes, then eleven in 41. Four of six ration windows never happened; voucher sites 3, 4 and 5
-never opened; the second drop and the whole end-game never ran. Two of six auto player-count
-broadcasts fired.
-
-A report written at Close — deaths per window, arrivals per site, ration compliance, which runbook
-entries never fired, planned versus actual on every run-sheet row — is the calibration the Drop Plan
-tab was guessing at, and the difference between planning next year from data and planning it from
-memory.
-
-**Retention is already solved**: #100's 2026-09-06b fix spares `arrivals`, `checkpointTrips` and
-`entryTrips` whenever `config.locationTrail` is on. This item is the *rollup and the view*, not the
-retention — though a small summary doc written before the purge would survive a game that ran with
-the trail off, which is exactly what Day 1 was.
-
-**113. Make the death toll follow the deaths, not the clock.** `playerCountBroadcast` seeds six
-30-minute rows at Start. In Day 1 two fired (30 and 60 min) across an 87-minute game, and the one at
-30 minutes said *"12 tributes remain"* — true, and stale within the hour. At **14:15:28** the GM
-hand-typed *"4 tributes remain."* as a `gm-message`, 76 seconds after the automatic one had said 5.
-
-A fixed cadence does not fit a death curve that is flat and then vertical. Options are a
-death-triggered toll, a floor/ceiling on interval, or simply letting the existing per-death
-broadcast carry the count — which it already does (*"Aaron has fallen — 11 tributes remain."*),
-making the scheduled one largely redundant once deaths start. Cheap, and rule 26 promises players
-an update every 30 minutes, so the promise needs to match whatever is chosen.
-
-**114. Stealth notifications.** Rule 27, in full: *"DO NOT KEEP YOUR PHONE ON SILENT. You may miss
-out on important updates. Importantly, though, loud phone notifications may also give away your
-position to nearby tributes."*
-
-The app forces players to choose between missing information and being found, and the rules then
-try to arbitrate it. A vibrate-only critical channel plus a quiet channel for the "N remain" chatter
-resolves it in the app instead — an Android notification channel split and the iOS equivalent, with
-a per-player toggle. This is a stealth-game mechanic, not a settings screen.
-
-**115. Kill attribution and the death manifest.** Rule 21 says tap "I've been killed" in the app;
-the morning-of sheet *also* says message the GMs before you move. The duplication exists because the
-GM needs two things the button does not capture — **who** and **what was left there**: *"leave your
-bag where you died… that is how we know where your stuff is in case no one else picks it up."*
-
-A "who killed you?" picker on the #89 death screen feeds kill counts into #88's standings, and the
-death pin (built, GM map) already knows the location — adding the loot manifest to it serves rule
-21's stated purpose and gives cleanup crews a retrieval list. Wants #105 for the manifest to be
-anything better than free text.
-
-**116. Bulk and random district assignment.** **Not one member doc in Day 1 carries a `district`.**
-The workbook assigned all 12 with `RAND()`, the Traps tab's "DO NOT give trap if both tributes from
-the same district show up together" depends on it, and the #5 same-district suppression is fully
-built — so the rule never ran, in a game that was designed around it.
-
-The feature is not missing; it is unusable at 9pm the night before, because it is 12 individual
-edits through a per-player modal. Randomly assign N per district across the roster, or paste a
-name→district column. Small, and it unblocks a mechanic that already exists.
-
+> **A caution the Tier 13 build earned.** #109 is the closest thing yet to a preview of that cost.
+> Adding one role value meant auditing fifteen server-side predicates, five rules blocks and two
+> client routing paths, and the audit found bugs in six of them. A shared server-driven state
+> would put *every* game concept through that shape of change. That is an argument for the
+> `common/` + predicate approach the tier has been converging on, and against the API contract —
+> or at least an argument that the spike must cost the migration, not just the design.
 
 ---
 
@@ -737,18 +527,19 @@ its bundle ID / SHA-1 and the Maps SDK in Cloud Console before wide release. Con
 
 ## Suggested order
 
-1. **Deploy and verify Tier 12** — rules → functions → **a build rolled out to everyone**, in that
-   order, then a first run. This is the whole of
-   [Not yet deployed, not yet verified](#not-yet-deployed-not-yet-verified) and it blocks everything
-   that follows, because nothing written since 2026-09-06 has been seen working.
-2. **Take #101's fire-once latch and #99 with that deploy.** #101 is a defect, not a Tier 13
-   feature; #102 is the field argument for shipping #99 *in* the first deploy rather than behind it.
-3. **Capture one game.** `locationTrail` defaults on and now keeps the arrivals and trip latches you
-   need to read it against, so #82's gate constants and #100's step-length and fix-gap questions all
-   come out of a single recorded run for free. **Get everyone onto one build first.**
-4. **Continue Tier 13** — #103's checkpoint CSV, then #107/#116, then #105 → #106, then #104. The
-   tier's own entry carries the ordering and the reasoning.
-5. **#86**, the one Tier 12 item not built. Answer the OTA question first: `updates.enabled` was
-   turned off deliberately after the 2026-06-19 install-over crash loop, and re-enabling it may
-   retire half the motivation outright.
-6. **Deferred (#46–#47)** waits for a real public-store launch.
+1. **Deploy and verify.** Rules → functions → **a build rolled out to everyone**, in that order,
+   then a first run. This is the whole of
+   [Not yet deployed, not yet verified](#not-yet-deployed-not-yet-verified), and it blocks
+   everything: two tiers of work have been written since anything was last seen running.
+   **Run the Firestore rules through the emulator first** — Tier 13 added five collections and a
+   third role, and #109 rewrote predicates that were load-bearing before it.
+2. **Capture one game.** `locationTrail` defaults on and keeps the arrivals and trip latches you
+   need to read it against, so #82's gate constants and #100's step-length and fix-gap questions
+   all come out of a single recorded run for free. **Get everyone onto one build first.** The
+   #112 report is written at victory whether or not the trail was on, so even an uncaptured game
+   now leaves something.
+3. **Decide on OTA.** #86's question is answered — the flag is one line and the discipline is
+   "bump the version on any native change". Flipping it is a build-and-release call.
+4. **#86's remaining half**, if it still looks worth it after that: the code duplication, not the
+   messaging problem. Read its caution about what #109 cost first.
+5. **Deferred (#46–#47)** waits for a real public-store launch.
