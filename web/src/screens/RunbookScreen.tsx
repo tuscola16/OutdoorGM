@@ -8,6 +8,7 @@ import { KIND_META, KIND_ORDER, TRIGGER_META, TRIGGER_ORDER } from '@/services/c
 import { Modal } from '@/components/Modal';
 import { RunbookImportModal } from '@/components/RunbookImportModal';
 import { PresetModal } from '@/components/PresetModal';
+import { SponsorModal } from '@/components/SponsorModal';
 import { runbookToCsv } from '@/services/runbookCsv';
 import { downloadCsv } from '@/services/csv';
 import { EntryEditor } from '@/components/EntryEditor';
@@ -113,6 +114,8 @@ export function RunbookScreen() {
   const [csvFile, setCsvFile] = useState<{ name: string; text: string } | null>(null);
   // #107: bulk-author one template across a multi-select of checkpoints.
   const [showPresets, setShowPresets] = useState(false);
+  // #108: the workbook's gear tabs, as targeted drops.
+  const [showSponsor, setShowSponsor] = useState(false);
 
   function exportCsv() {
     const stamp = new Date().toISOString().slice(0, 10);
@@ -181,6 +184,11 @@ export function RunbookScreen() {
               <button className="btn btn--ghost btn--block" onClick={() => setShowPresets(true)}>
                 ✨ Apply a preset
               </button>
+              {/* #108: rule 34 wants drops marked with a name; the workbook already has
+                  the table. This is #103's parser plus #107's templating. */}
+              <button className="btn btn--ghost btn--block" onClick={() => setShowSponsor(true)}>
+                🎁 Sponsor gear
+              </button>
             </>
           )}
 
@@ -236,6 +244,15 @@ export function RunbookScreen() {
           checkpoints={checkpoints}
           existing={runbookEntries}
           onClose={() => setCsvFile(null)}
+        />
+      )}
+
+      {showSponsor && (
+        <SponsorModal
+          gameId={gameId!}
+          members={members}
+          checkpoints={checkpoints}
+          onClose={() => setShowSponsor(false)}
         />
       )}
 
