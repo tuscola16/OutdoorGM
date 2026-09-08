@@ -43,7 +43,7 @@ import { deleteField } from 'firebase/firestore';
 import type {
   Arrival, Checkpoint, RunbookEntry, GameMember, MapBoundary, PlayerLocation, RationSubmission,
   CheckpointVisibility, RevealTrigger, RevealAudience, CheckpointReveal, FsTimestamp, Broadcast, EntryTrip, Game,
-  GameItem,
+  GameItem, Obligation,
 } from '@shared/types';
 
 const PHASE_LABEL: Record<string, string> = {
@@ -63,7 +63,7 @@ function boundaryQuad(b: MapBoundary): { latitude: number; longitude: number }[]
 export function GameScreen() {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
-  const { game, phase, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, items, entryTrips, markers, loadGame, clearGame } = useGame();
+  const { game, phase, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, items, obligations, entryTrips, markers, loadGame, clearGame } = useGame();
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [showCodes, setShowCodes] = useState(false);
@@ -426,6 +426,8 @@ export function GameScreen() {
         <PlayersModal
           gameId={gameId!}
           members={members}
+
+          obligations={obligations}
           lastFixByUser={lastFixByUser}
           batteryByUser={batteryByUser}
           now={now}
@@ -2026,10 +2028,12 @@ function CopyableCode({ code, big }: { code: string; big?: boolean }) {
 }
 
 function PlayersModal({
-  gameId, members, lastFixByUser, batteryByUser, now, phase, winnerId, onClose,
+  gameId, members, obligations, lastFixByUser, batteryByUser, now, phase, winnerId, onClose,
 }: {
   gameId: string;
   members: GameMember[];
+  /** #104: open obligations across the game, so the roster can show who is on a clock. */
+  obligations: Obligation[];
   lastFixByUser: Map<string, number>;
   batteryByUser: Map<string, number>;
   now: number;
@@ -2041,6 +2045,15 @@ function PlayersModal({
   // Players and GMs are different jobs, so they get their own tab rather than one mixed list.
   const [tab, setTab] = useState<'players' | 'gms'>('players');
   const [showDistricts, setShowDistricts] = useState(false); // #116
+  /**
+   * #104: open obligations by player, soonest first. Only `open` ones — a satisfied or
+   * cancelled row is history, and an expired one has already had its own push, so leaving
+   * it on the roster forever would turn a live signal into permanent clutter.
+   */
+  const obligationsFor = (userId: string) =>
+    obligations
+      .filter((o) => o.playerId === userId && o.status === 'open')
+      .sort((a, b) => (a.dueAt?.toMillis?.() ?? 0) - (b.dueAt?.toMillis?.() ?? 0));
   // A game must always keep ≥ 1 GM (#50): true when m is the only GM.
   const isLastGM = (m: GameMember) =>
     m.role === 'gm' && members.filter((x) => x.role === 'gm').length <= 1;
@@ -2204,6 +2217,26 @@ function PlayersModal({
                     </button>
                   )}
                 </div>
+                {/*
+                  #104: "who is on a clock right now" — the question a GM had no answer to
+                  outside their own memory. Rendered above the status line rather than
+                  instead of it: a player can be on a deadline *and* out of bounds.
+                */}
+                {!isGM && !isOut && obligationsFor(m.userId).map((o) => (
+                  <div
+                    key={o.id}
+                    style={{
+                      fontSize: 12, fontWeight: 600,
+                      color: (o.dueAt?.toMillis?.() ?? 0) <= now ? 'var(--danger)' : 'var(--warning, #D4893F)',
+                    }}
+                  >
+                    ⏳ {o.kind === 'reach' ? `to ${o.checkpointName ?? 'a site'}` : `${o.requiredCount ?? 1} rations`}
+                    {' · '}
+                    {(o.dueAt?.toMillis?.() ?? 0) <= now
+                      ? 'overdue'
+                      : `${Math.ceil(((o.dueAt?.toMillis?.() ?? 0) - now) / 60000)} min left`}
+                  </div>
+                ))}
                 {m.sos ? (
                   <div style={{ fontSize: 12, color: m.sosAckAt ? 'var(--warning, #D4893F)' : 'var(--danger)', fontWeight: 600 }}>
                     {m.sosAckAt ? '🆘 Acknowledged · stand down when resolved' : '🆘 Needs assistance'}

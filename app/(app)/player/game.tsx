@@ -14,6 +14,7 @@ import { BroadcastFeed } from '@/components/BroadcastFeed';
 import { AlertOverlay } from '@/components/AlertOverlay';
 import { LobbyPermissions } from '@/components/LobbyPermissions';
 import { RationPanel } from '@/components/RationPanel';
+import { ObligationCard } from '@/components/ObligationCard';
 import { PostGameMedia } from '@/components/PostGameMedia';
 import { PlayerRoster } from '@/components/PlayerRoster';
 import { TrapKitPanel } from '@/components/TrapKitPanel';
@@ -42,7 +43,7 @@ import { collection, doc, onSnapshot, query, where, Timestamp, type QuerySnapsho
 import { db } from '@/services/firebase';
 import { Collections } from '@/services/firebase';
 import type {
-  Checkpoint, Game, GameConfig, GamePhase, MapBoundary, PlayerLocation, RevealedMarker, RosterEntry,
+  Checkpoint, Game, GameConfig, GamePhase, MapBoundary, PlayerLocation, RevealedMarker, RosterEntry, Obligation,
 } from '@/types';
 
 type Ts = Timestamp | null;
@@ -65,6 +66,8 @@ export default function PlayerGameScreen() {
   // Revealed checkpoint markers (#48) this player is allowed to see — the only
   // checkpoint data a player ever gets (the `checkpoints` collection stays GM-only).
   const [markers, setMarkers] = useState<RevealedMarker[]>([]);
+  // #104: open orders this player is on a clock for, soonest deadline first.
+  const [myObligations, setMyObligations] = useState<Obligation[]>([]);
   const [startedAt, setStartedAt] = useState<Ts>(null);
   const [endedAt, setEndedAt] = useState<Ts>(null);
   // #81: the last tribute standing, stamped on the game doc when it ends. Drives the
@@ -192,6 +195,29 @@ export default function PlayerGameScreen() {
       );
 
     return () => { unsubGame(); unsubMember(); };
+  }, [gameId, user]);
+
+  /**
+   * Subscribe to this player's obligations (#104).
+   *
+   * Scoped by `playerId` to match firestore.rules, which lets a player read only their own
+   * rows — a broader query is simply denied. The card renders the countdown and repeats
+   * the order's text, so a deadline survives a dismissed push notification.
+   */
+  useEffect(() => {
+    if (!gameId || !user) return;
+    return onSnapshot(
+      query(
+        collection(db, Collections.GAMES, gameId, Collections.OBLIGATIONS),
+        where('playerId', '==', user.uid)
+      ),
+      (snap) => setMyObligations(
+        snap.docs.map((d) => ({ id: d.id, ...d.data() } as Obligation))
+          .filter((o) => o.status === 'open')
+          .sort((a, b) => (a.dueAt?.toMillis?.() ?? 0) - (b.dueAt?.toMillis?.() ?? 0))
+      ),
+      (err: Error) => console.error('[player] obligations listener error', err)
+    );
   }, [gameId, user]);
 
   // Subscribe to revealed checkpoint markers (#48) — global ones (audiencePlayerIds
@@ -1056,6 +1082,15 @@ export default function PlayerGameScreen() {
                 </Text>
               </View>
 
+              {/*
+                #104: any order this player is on a clock for. Above the ration panel
+                because a deadline outranks the routine loop — and a `rations` obligation
+                is *about* the panel below it.
+              */}
+              {!out && myObligations.map((o) => (
+                <ObligationCard key={o.id} obligation={o} />
+              ))}
+
               {/* #41: the ration loop turns off in the end-game showdown. */}
               {phase === 'play' && config.rationsEnabled && !out && user && (
                 <RationPanel
@@ -1063,6 +1098,15 @@ export default function PlayerGameScreen() {
                   player={{ userId: user.uid, displayName: displayName || 'Player' }}
                   startedAt={startedAt}
                   config={config}
+                  /*
+                    #104: the largest count any open ration obligation demands. Max rather
+                    than sum — two hazards each asking for two rations mean the player owes
+                    two, not four; each is satisfied by the same meals.
+                  */
+                  required={myObligations.reduce(
+                    (n, o) => (o.kind === 'rations' ? Math.max(n, o.requiredCount ?? 1) : n),
+                    1
+                  )}
                 />
               )}
 

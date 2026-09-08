@@ -17,6 +17,7 @@ import type {
   RationSubmission,
   ScheduledEvent,
   RevealedMarker,
+  Obligation,
 } from '@/types';
 
 interface GameContextValue {
@@ -47,6 +48,12 @@ interface GameContextValue {
   broadcasts: Broadcast[];
   /** Ration submissions awaiting/holding GM review (GM only). */
   rations: RationSubmission[];
+  /**
+   * #104: open orders with a deadline. A player sees only their own (the countdown is
+   * the whole point); a GM sees everyone's, because "who is on a clock right now" is the
+   * question they had no answer to.
+   */
+  obligations: Obligation[];
   /** Run-sheet timed actions (GM only, #11). */
   scheduledEvents: ScheduledEvent[];
   /** Revealed checkpoint markers (#48). Players see those they're the audience for;
@@ -80,6 +87,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [entryTrips, setEntryTrips] = useState<EntryTrip[]>([]);
   const [broadcasts, setBroadcasts] = useState<Broadcast[]>([]);
   const [rations, setRations] = useState<RationSubmission[]>([]);
+  const [obligations, setObligations] = useState<Obligation[]>([]);
   const [scheduledEvents, setScheduledEvents] = useState<ScheduledEvent[]>([]);
   const [markers, setMarkers] = useState<RevealedMarker[]>([]);
 
@@ -255,6 +263,27 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       );
   }, [gameId, myRole]);
 
+  /**
+   * Subscribe to obligations (#104).
+   *
+   * Two different queries behind one field, because the two roles need different things
+   * and the rules allow exactly that: a GM reads the whole collection, a player reads only
+   * rows where `playerId` is their own uid. A player issuing the GM's query would simply be
+   * denied and the listener would die, so the split is not cosmetic.
+   */
+  useEffect(() => {
+    if (!gameId || !myRole) return;
+    const uid = auth.currentUser?.uid;
+    if (myRole === 'player' && !uid) return;
+    const col = collection(db, Collections.GAMES, gameId, Collections.OBLIGATIONS);
+    const q = myRole === 'gm' ? col : query(col, where('playerId', '==', uid!));
+    return onSnapshot(
+      q,
+      (snap) => setObligations(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Obligation))),
+      (err: Error) => console.error('[GameContext] obligations listener error', err)
+    );
+  }, [gameId, myRole]);
+
   // Subscribe to the run-sheet (GM only, #11).
   useEffect(() => {
     if (!gameId || myRole !== 'gm') return;
@@ -306,7 +335,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <GameContext.Provider
-      value={{ game, phase: gamePhase(game), myRole, checkpoints, runbookEntries, members, playerLocations, arrivals, entryTrips, broadcasts, rations, scheduledEvents, markers, loadGame, clearGame }}
+      value={{ game, phase: gamePhase(game), myRole, checkpoints, runbookEntries, members, playerLocations, arrivals, entryTrips, broadcasts, rations, obligations, scheduledEvents, markers, loadGame, clearGame }}
     >
       {children}
     </GameContext.Provider>

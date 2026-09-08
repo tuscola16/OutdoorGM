@@ -19,3 +19,4 @@ export { onGameStartProjectMarkers } from './markers';
 export { onGameMediaWrite } from './media';
 export { sweepOrphanedGames } from './orphans';
 export { onUserPrefsWrite } from './prefs';
+export { obligationSweep } from './obligations';

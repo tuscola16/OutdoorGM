@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { requiredRationCount } from './obligations';
 
 // Auto-starvation sweep (ROADMAP #11). At each ration-interval boundary, a living player
 // with no non-rejected ration for the *just-closed* interval is auto-eliminated
@@ -79,9 +80,23 @@ export const starvationSweep = functions.pubsub.schedule('every 1 minutes').onRu
 
       await Promise.all(
         living.map(async (m) => {
-          const rationSnap = await gameDoc.ref.collection('rations').doc(`${m.id}_${i}`).get();
-          const fed = rationSnap.exists && rationSnap.data()?.status !== 'rejected';
-          if (fed) return;
+          /**
+           * #104: **the one place an obligation changes an existing server rule.**
+           *
+           * This used to be a keyed read of `rations/{uid}_{i}` — one submission per player
+           * per window, by construction. The noxious-swamp hazard asks for *two*, so the
+           * test becomes a count against whatever that player owes this window, which is 1
+           * unless an open obligation says otherwise. A game with no obligations behaves
+           * exactly as it did.
+           */
+          const [submissions, required] = await Promise.all([
+            gameDoc.ref.collection('rations').where('playerId', '==', m.id).get(),
+            requiredRationCount(db, gameDoc.id, m.id, i),
+          ]);
+          const eaten = submissions.docs.filter(
+            (d) => d.data().intervalIndex === i && d.data().status !== 'rejected'
+          ).length;
+          if (eaten >= required) return;
           await gameDoc.ref.collection('members').doc(m.id).update({
             out: true,
             outAt: admin.firestore.FieldValue.serverTimestamp(),

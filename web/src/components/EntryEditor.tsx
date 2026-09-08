@@ -7,7 +7,7 @@ import { KIND_META, KIND_ORDER, TRIGGER_META, ordinalLabel } from '@/services/ch
 import { friendlyError } from '@/services/errorUtils';
 import type {
   RunbookEntry, RunbookEffect, RunbookTriggerType, CheckpointKind, NotifyAudience, TimedBound,
-  RunbookRevealScope,
+  RunbookRevealScope, ObligationSpec,
 } from '@shared/types';
 
 // The runbook entry editor (ROADMAP #60/#80), extracted from RunbookScreen so it can be
@@ -39,7 +39,132 @@ function cleanEffect(e: RunbookEffect): RunbookEffect {
   const out: RunbookEffect = { kind: e.kind };
   if (e.kind !== 'gm-notify' && e.message?.trim()) out.message = e.message.trim();
   if (e.kind === 'notify' && e.audience === 'all-players') out.audience = 'all-players';
+  // #104: an obligation only survives on an effect that actually reaches one player. A
+  // `gm-notify` hits nobody and an `all-players` broadcast has no single player to hold to
+  // a deadline, so the field is dropped rather than stored where the server would ignore it.
+  if (e.obligation && canCarryObligation(out)) {
+    const o = e.obligation;
+    const spec: ObligationSpec = {
+      kind: o.kind,
+      withinMinutes: Math.max(1, Math.round(Number(o.withinMinutes) || 0)),
+    };
+    if (o.kind === 'reach' && o.checkpointId) spec.checkpointId = o.checkpointId;
+    if (o.kind === 'rations') spec.requiredCount = Math.max(1, Math.round(Number(o.requiredCount) || 1));
+    // A `reach` obligation with nowhere to reach can only ever expire, so it is not saved.
+    if (spec.kind !== 'reach' || spec.checkpointId) out.obligation = spec;
+  }
   return out;
+}
+
+/** #104: can this effect put someone on a clock? Only if it lands on one player. */
+function canCarryObligation(e: Pick<RunbookEffect, 'kind' | 'audience'>): boolean {
+  if (e.kind === 'gm-notify') return false;
+  if (e.kind === 'notify' && e.audience === 'all-players') return false;
+  return true;
+}
+
+/**
+ * #104: the authoring side of an obligation.
+ *
+ * Four Day 1 hazards said *"…within 10 minutes or die"* in free text and the app tracked
+ * none of them. This turns that sentence into a row the server can close.
+ *
+ * The deadline's *consequence* is deliberately not authored here: expiry raises the case to
+ * the GM and never eliminates, so offering a "then eliminate them" switch would promise
+ * something the server does not do.
+ */
+function ObligationEditor({
+  value, checkpoints, onChange,
+}: {
+  value: ObligationSpec | undefined;
+  checkpoints: { id: string; name: string }[];
+  onChange: (o: ObligationSpec | undefined) => void;
+}) {
+  const on = !!value;
+  const spec: ObligationSpec = value ?? { kind: 'reach', withinMinutes: 10 };
+
+  return (
+    <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
+      <label style={{ display: 'flex', alignItems: 'center', gap: 8, fontSize: 13 }}>
+        <input
+          type="checkbox"
+          checked={on}
+          onChange={(e) => onChange(e.target.checked ? spec : undefined)}
+        />
+        Put them on a clock
+      </label>
+
+      {on && (
+        <div style={{ display: 'flex', flexDirection: 'column', gap: 8, paddingLeft: 24 }}>
+          <div style={{ display: 'flex', gap: 8 }}>
+            {([
+              { v: 'reach' as const, label: 'Reach a place' },
+              { v: 'rations' as const, label: 'Eat rations' },
+            ]).map((o) => (
+              <button
+                key={o.v}
+                type="button"
+                className={spec.kind === o.v ? 'btn' : 'btn btn--ghost'}
+                style={{ flex: 1, padding: '6px 12px', fontSize: 13 }}
+                onClick={() => onChange({ ...spec, kind: o.v })}
+              >
+                {o.label}
+              </button>
+            ))}
+          </div>
+
+          {spec.kind === 'reach' && (
+            <select
+              className="input"
+              value={spec.checkpointId ?? ''}
+              onChange={(e) => onChange({ ...spec, checkpointId: e.target.value || undefined })}
+            >
+              <option value="">Which checkpoint?</option>
+              {checkpoints.map((c) => (
+                <option key={c.id} value={c.id}>{c.name}</option>
+              ))}
+            </select>
+          )}
+
+          <div style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap' }}>
+            <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+              Within
+              <input
+                className="input"
+                type="number"
+                min={1}
+                value={spec.withinMinutes}
+                onChange={(e) => onChange({ ...spec, withinMinutes: Number(e.target.value) || 1 })}
+                style={{ width: 72 }}
+              />
+              minutes
+            </label>
+            {spec.kind === 'rations' && (
+              <label style={{ display: 'flex', alignItems: 'center', gap: 6, fontSize: 13 }}>
+                Eat
+                <input
+                  className="input"
+                  type="number"
+                  min={1}
+                  value={spec.requiredCount ?? 1}
+                  onChange={(e) => onChange({ ...spec, requiredCount: Number(e.target.value) || 1 })}
+                  style={{ width: 64 }}
+                />
+                this window
+              </label>
+            )}
+          </div>
+
+          <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>
+            {spec.kind === 'reach'
+              ? 'Closed by a confirmed crossing. '
+              : 'Closed by their ration submissions, and the starvation sweep asks for this many. '}
+            When it runs out you are told — <strong>nobody is eliminated automatically</strong>.
+          </span>
+        </div>
+      )}
+    </div>
+  );
 }
 
 function KindChips({ value, onChange }: { value: CheckpointKind; onChange: (k: CheckpointKind) => void }) {
@@ -68,7 +193,14 @@ function AudienceToggle({ value, onChange }: { value: NotifyAudience; onChange: 
   );
 }
 
-function EffectEditor({ value, onChange }: { value: RunbookEffect; onChange: (e: RunbookEffect) => void }) {
+function EffectEditor({
+  value, checkpoints, onChange,
+}: {
+  value: RunbookEffect;
+  /** #104: the sites a `reach` obligation can name. */
+  checkpoints: { id: string; name: string }[];
+  onChange: (e: RunbookEffect) => void;
+}) {
   return (
     <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
       <KindChips value={value.kind} onChange={(k) => onChange({ ...value, kind: k })} />
@@ -79,6 +211,13 @@ function EffectEditor({ value, onChange }: { value: RunbookEffect; onChange: (e:
         <AudienceToggle value={value.audience ?? 'crossing-player'} onChange={(a) => onChange({ ...value, audience: a })} />
       )}
       {value.kind === 'gm-notify' && <span style={{ fontSize: 12, color: 'var(--text-muted)' }}>Only you (the GM) are alerted. The player sees nothing.</span>}
+      {canCarryObligation(value) && (
+        <ObligationEditor
+          value={value.obligation}
+          checkpoints={checkpoints}
+          onChange={(o) => onChange({ ...value, obligation: o })}
+        />
+      )}
     </div>
   );
 }
@@ -528,7 +667,7 @@ export function EntryEditor({
           </>
         )}
         {!(trigger === 'fixed-order' && defaultNone) && (
-          <EffectEditor value={effect} onChange={setEffect} />
+          <EffectEditor value={effect} checkpoints={checkpoints} onChange={setEffect} />
         )}
       </div>
 
@@ -550,7 +689,7 @@ export function EntryEditor({
                 Nothing fires for this arriver
               </label>
               {slot != null && (
-                <EffectEditor value={slot} onChange={(eff) => setSlots((s) => s.map((x, idx) => (idx === i ? eff : x)))} />
+                <EffectEditor value={slot} checkpoints={checkpoints} onChange={(eff) => setSlots((s) => s.map((x, idx) => (idx === i ? eff : x)))} />
               )}
             </div>
           ))}

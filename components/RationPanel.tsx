@@ -1,7 +1,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import { View, Text, StyleSheet, TextInput, Alert, ActivityIndicator, Keyboard, AppState } from 'react-native';
 import { Ionicons } from '@expo/vector-icons';
-import { doc, onSnapshot, Timestamp, type DocumentSnapshot } from '@react-native-firebase/firestore';
+import { collection, onSnapshot, query, where, Timestamp } from '@react-native-firebase/firestore';
 import { db } from '@/services/firebase';
 import { Collections } from '@/services/firebase';
 import { submitRation, rationInterval } from '@/services/gameService';
@@ -30,11 +30,18 @@ export function RationPanel({
   player,
   startedAt,
   config,
+  required = 1,
 }: {
   gameId: string;
   player: { userId: string; displayName: string };
   startedAt: Ts;
   config: GameConfig;
+  /**
+   * #104: how many rations this window owes. 1 unless an open obligation says otherwise —
+   * the noxious-swamp hazard asks for two. Resolved by the parent, which holds the
+   * obligations; the panel only needs the number.
+   */
+  required?: number;
 }) {
   const now = useNow(1000);
   const interval = useMemo(
@@ -44,7 +51,8 @@ export function RationPanel({
 
   const [cardNumber, setCardNumber] = useState('');
   const [busy, setBusy] = useState(false);
-  const [status, setStatus] = useState<RationStatus | null>(null);
+  /** Every submission this player has for the current window (#104 allows more than one). */
+  const [statuses, setStatuses] = useState<{ id: string; status: RationStatus }[]>([]);
   const [showCamera, setShowCamera] = useState(false);
   // The interval whose capture is sitting in the offline retry queue (#4) — drives the
   // "saved offline" interim state until the flush succeeds (status then becomes pending).
@@ -55,18 +63,33 @@ export function RationPanel({
 
   const intervalIndex = interval?.index ?? null;
 
-  // Watch this player's submission for the current window. The doc id is
-  // deterministic (`${uid}_${intervalIndex}`), so it resets as the window rolls.
+  /**
+   * Watch this player's submissions for the current window.
+   *
+   * A *query* rather than the single deterministic doc it used to be, because #104 can put
+   * a player on the hook for more than one meal in a window (*"you will have to eat two
+   * rations during this time interval"*) and the panel has to know how many are already in
+   * to pick the next slot. Scoped by `playerId` to match firestore.rules, which lets a
+   * player read only their own rows.
+   */
   useEffect(() => {
     if (!gameId || intervalIndex == null) {
-      setStatus(null);
+      setStatuses([]);
       return;
     }
-    setStatus(null);
-    return onSnapshot(doc(db, Collections.GAMES, gameId, Collections.RATIONS, `${player.userId}_${intervalIndex}`), 
-        (snap) => setStatus((snap.data()?.status as RationStatus) ?? null),
-        (err: Error) => console.error('[RationPanel] submission listener error', err)
-      );
+    setStatuses([]);
+    return onSnapshot(
+      query(
+        collection(db, Collections.GAMES, gameId, Collections.RATIONS),
+        where('playerId', '==', player.userId)
+      ),
+      (snap) => setStatuses(
+        snap.docs
+          .filter((d) => d.data().intervalIndex === intervalIndex)
+          .map((d) => ({ id: d.id, status: d.data().status as RationStatus }))
+      ),
+      (err: Error) => console.error('[RationPanel] submission listener error', err)
+    );
   }, [gameId, player.userId, intervalIndex]);
 
   // Flush any ration captures queued while offline (#4): once on mount and whenever the
@@ -84,6 +107,22 @@ export function RationPanel({
   if (!interval || !interval.isPlaying || intervalIndex == null) return null;
 
   const requireCard = config.enforceUniqueRationCards;
+
+  /**
+   * #104: how many meals this window owes, and which slot the next capture takes.
+   *
+   * `required` comes from the parent, which holds the player's obligations. A rejected
+   * submission does not count toward the total, so the next capture reuses that slot and
+   * the player retakes the photo rather than being pushed onto a fresh one.
+   */
+  const accepted = statuses.filter((s) => s.status !== 'rejected');
+  const nextSequence = accepted.length;
+  const allEaten = accepted.length >= required;
+  // The status shown is the newest submission's — the one the player is waiting on.
+  const status: RationStatus | null =
+    statuses.length === 0 ? null
+      : accepted.length > 0 ? accepted[accepted.length - 1].status
+        : 'rejected';
 
   // Before the eat-window opens: a muted, non-actionable heads-up so the player knows
   // a ration check is coming — not the capture UI (the panel isn't "open at all times").
@@ -104,8 +143,10 @@ export function RationPanel({
     );
   }
 
-  // Approved: treat the window as effectively closed for this player — no more captures.
-  if (status === 'valid') {
+  // Approved *and* nothing more owed: treat the window as closed for this player. The
+  // `allEaten` half is #104 — with an obligation asking for two, one accepted ration must
+  // not close the panel on the second.
+  if (status === 'valid' && allEaten) {
     const hasNext = intervalIndex + 1 < interval.total;
     const nextOpensInSecs = hasNext
       ? Math.max(0, Math.floor((interval.windowStartsAt + config.rationIntervalMinutes * 60_000 - now) / 1000))
@@ -148,8 +189,8 @@ export function RationPanel({
     setCamDebug('uploading…');
     const card = requireCard ? cardNumber.trim() : cardNumber.trim() || undefined;
     try {
-      const url = await uploadRationPhoto(gameId, player.userId, intervalIndex!, uri);
-      await submitRation(gameId, player, intervalIndex!, url, card);
+      const url = await uploadRationPhoto(gameId, player.userId, intervalIndex!, uri, nextSequence);
+      await submitRation(gameId, player, intervalIndex!, url, card, nextSequence);
       setCardNumber('');
       setOfflineForInterval(null);
       setCamDebug('submitted ✓');
@@ -173,6 +214,7 @@ export function RationPanel({
           userId: player.userId,
           displayName: player.displayName,
           intervalIndex: intervalIndex!,
+          sequence: nextSequence,
           localUri: uri,
           cardNumber: card,
           queuedAt: Date.now(),
@@ -193,7 +235,8 @@ export function RationPanel({
     }
   }
 
-  const submitted = status === 'pending';
+  // #104: 'done for this window' now means every owed meal is in, not just one.
+  const submitted = allEaten && status === 'pending';
   const danger = remainingSecs <= 5 * 60 && !submitted;
 
   return (
@@ -207,7 +250,14 @@ export function RationPanel({
         </Text>
       </View>
 
-      {status === 'pending' ? (
+      {required > 1 && (
+        <Text style={styles.hint}>
+          You owe <Text style={styles.owedCount}>{required}</Text> rations this window —{' '}
+          {accepted.length} in.
+        </Text>
+      )}
+
+      {submitted ? (
         <View style={styles.statusRow}>
           <ActivityIndicator size="small" color={Colors.primary} />
           <Text style={styles.statusPending}>Sent — waiting for your Game Master to verify.</Text>
@@ -277,6 +327,7 @@ const styles = StyleSheet.create({
   statusValid: { color: Colors.success, fontSize: 14, fontWeight: '600', flex: 1 },
   statusApproved: { color: Colors.success, fontSize: 14, fontWeight: '600' },
   statusPending: { color: Colors.textSecondary, fontSize: 14, flex: 1 },
+  owedCount: { color: Colors.primary, fontWeight: '700' as const },
   rejected: { color: Colors.danger, fontSize: 13, fontWeight: '600' },
   hint: { color: Colors.textSecondary, fontSize: 13, lineHeight: 18 },
   debug: { color: Colors.textMuted, fontSize: 11, fontStyle: 'italic' },

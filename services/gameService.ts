@@ -505,7 +505,9 @@ export async function submitRation(
   player: { userId: string; displayName: string },
   intervalIndex: number,
   photoUrl: string,
-  cardNumber?: string
+  cardNumber?: string,
+  /** #104: which meal of the window (0 = the ordinary single ration). */
+  sequence = 0
 ): Promise<void> {
   const callable = httpsCallable(functions, 'submitRation');
   await callable({
@@ -514,6 +516,7 @@ export async function submitRation(
     intervalIndex,
     photoUrl,
     cardNumber: cardNumber ?? null,
+    sequence,
   });
 }
 

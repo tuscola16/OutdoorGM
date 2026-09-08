@@ -27,11 +27,22 @@ export interface PendingRation {
   /** Local file URI of the captured photo, still to be uploaded. */
   localUri: string;
   cardNumber?: string;
+  /**
+   * #104: which meal of the window this is. 0 is the ordinary single ration; an obligation
+   * asking for two queues the second as 1.
+   */
+  sequence?: number;
   queuedAt: number;
 }
 
-/** Stable identity of a queued item — one per (game, player, interval) window. */
-const keyOf = (p: PendingRation) => `${p.gameId}|${p.userId}|${p.intervalIndex}`;
+/**
+ * Stable identity of a queued item — one per (game, player, interval, sequence).
+ *
+ * The sequence is part of the key because #104 lets one window owe two meals: without it,
+ * two captures made in the same dead zone would collide and the second would silently
+ * replace the first, costing the player the ration they actually ate.
+ */
+const keyOf = (p: PendingRation) => `${p.gameId}|${p.userId}|${p.intervalIndex}|${p.sequence ?? 0}`;
 
 /**
  * Is this a *permanent* submission failure (a server rejection) rather than a transient
@@ -95,13 +106,16 @@ export async function flushRationQueue(): Promise<number> {
     const dropped = new Set<string>(); // permanently rejected — remove without counting as flushed
     for (const item of q) {
       try {
-        const url = await uploadRationPhoto(item.gameId, item.userId, item.intervalIndex, item.localUri);
+        const url = await uploadRationPhoto(
+          item.gameId, item.userId, item.intervalIndex, item.localUri, item.sequence ?? 0
+        );
         await submitRation(
           item.gameId,
           { userId: item.userId, displayName: item.displayName },
           item.intervalIndex,
           url,
-          item.cardNumber
+          item.cardNumber,
+          item.sequence ?? 0
         );
         succeeded.add(keyOf(item));
       } catch (err) {

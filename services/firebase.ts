@@ -71,5 +71,7 @@ export const Collections = {
   /** #105: the numbered-card registry — every printed card. GM-only, never player-readable. */
   ITEMS: 'items',
   /** #67/#73: per-player/per-entry trip latches. GM-readable; the alerts feed (#83). */
+  /** #104: player obligations — server-written, player reads their own. */
+  OBLIGATIONS: 'obligations',
   ENTRY_TRIPS: 'entryTrips',
 } as const;

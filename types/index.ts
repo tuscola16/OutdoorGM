@@ -620,6 +620,15 @@ export interface RunbookEffect {
    * `hazard`/`boon` always go to the crossing player; `gm-notify` to the GM only.
    */
   audience?: NotifyAudience;
+  /**
+   * ROADMAP #104: firing this effect also opens an obligation on the player it hits — an
+   * order with a deadline the app tracks, instead of one the GM has to remember.
+   *
+   * Only meaningful for an effect delivered to a *player*, so it is ignored on `gm-notify`
+   * and on a `notify` addressed to `all-players` (a whole-field broadcast has no single
+   * player to put on a clock).
+   */
+  obligation?: ObligationSpec;
 }
 
 /** The four ways a runbook entry becomes eligible to fire (ROADMAP #60). */
@@ -1255,6 +1264,73 @@ export interface RationSubmission {
   status: RationStatus;
   submittedAt: FsTimestamp;
   reviewedAt?: FsTimestamp | null;
+}
+
+/**
+ * An order with a deadline the app actually tracks (ROADMAP #104).
+ *
+ * Four Day 1 hazards issued a real-world deadline the app had no concept of — *"Go to the
+ * bathrooms within 10 minutes or die"*, *"make your way to the top of stonedam within the
+ * next 10 minutes or be eliminated"*, *"you will have to eat two rations during this time
+ * interval or die from dehydration"* — leaving a GM to remember that a named player was
+ * told at 13:49 to reach a named place by 13:59, and then to check.
+ *
+ * Two kinds, one model: *reach checkpoint Y* (closed by a confirmed crossing) and *submit N
+ * rations this window* (closed by the ration loop, and a direct modifier on the #11
+ * starvation sweep). The server already runs every crossing against every checkpoint and
+ * already knows each player's position, so this is mostly wiring.
+ */
+export type ObligationKind = 'reach' | 'rations';
+
+export type ObligationStatus = 'open' | 'satisfied' | 'expired' | 'cancelled';
+
+/**
+ * Path: `games/{gameId}/obligations/{obligationId}`.
+ *
+ * The owning player reads their own rows (they need the countdown) and GMs read all;
+ * **writes are server-only**, because a player who could write these could satisfy their
+ * own.
+ */
+export interface Obligation {
+  id: string;
+  playerId: string;
+  /** Denormalized: GMs read `members`, but a player may not, and the GM roster wants a name. */
+  playerName: string;
+  kind: ObligationKind;
+  /** The runbook entry whose effect imposed it. */
+  sourceEntryId?: string | null;
+  /** The text the player was shown, kept so the GM has the context they gave. */
+  message?: string | null;
+  createdAt: FsTimestamp;
+  /** `createdAt` + the effect's window. */
+  dueAt: FsTimestamp;
+  /** kind: 'reach' */
+  checkpointId?: string | null;
+  checkpointName?: string | null;
+  /** kind: 'rations' */
+  intervalIndex?: number | null;
+  requiredCount?: number | null;
+  status: ObligationStatus;
+  satisfiedAt?: FsTimestamp | null;
+  /** Set when a #106 medkit redemption cancels it — what all four hazard texts promise. */
+  cancelledBy?: string | null;
+  cancelledByName?: string | null;
+  cancelledAt?: FsTimestamp | null;
+  /** Stamped by the expiry sweep, which notifies the GM and never eliminates. */
+  expiredAt?: FsTimestamp | null;
+}
+
+/**
+ * The authoring side of #104: firing an effect also opens an obligation on whoever it hits.
+ */
+export interface ObligationSpec {
+  kind: ObligationKind;
+  /** Deadline, in minutes from the moment the effect fires. */
+  withinMinutes: number;
+  /** kind: 'reach' — where they have to get to. */
+  checkpointId?: string;
+  /** kind: 'rations' — replaces the one-per-window default (the swamp hazard asks for two). */
+  requiredCount?: number;
 }
 
 /**

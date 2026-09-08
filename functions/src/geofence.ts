@@ -3,6 +3,7 @@ import * as admin from 'firebase-admin';
 import { sendClassPush, type NotificationClass, type PushRecipient } from './notifications';
 import { sendArrivalSMS, TWILIO_SECRETS } from './sms';
 import { projectMarker } from './markers';
+import { openObligation, satisfyReachObligations, type ObligationSpec } from './obligations';
 
 // Mirror of types/index.ts (the RN/web shared types can't be imported into functions/).
 type CheckpointKind = 'hazard' | 'boon' | 'gm-notify' | 'notify';
@@ -13,6 +14,29 @@ interface RunbookEffect {
   kind: CheckpointKind;
   message?: string;
   audience?: NotifyAudience;
+  /** #104: firing this also opens an obligation on the player it hits. */
+  obligation?: ObligationSpec;
+}
+
+/** Ration-window math, mirroring `rationInterval` in the app's gameService. */
+const DEFAULT_RATION_INTERVAL_MIN = 30;
+
+/**
+ * Which ration window the game is in right now, or null when it isn't running one.
+ *
+ * Needed because a `rations` obligation is scoped to a window — *"eat two rations during
+ * this time interval"* — and the window it means is the one the player was standing in when
+ * the hazard fired.
+ */
+function rationIntervalIndex(
+  game: FirebaseFirestore.DocumentData | null,
+  nowMs: number
+): number | null {
+  const startedMs = game?.startedAt?.toMillis?.();
+  if (!startedMs) return null;
+  const minutes = game?.config?.rationIntervalMinutes ?? DEFAULT_RATION_INTERVAL_MIN;
+  if (!(minutes > 0)) return null;
+  return Math.floor((nowMs - startedMs) / (minutes * 60_000));
 }
 
 type TimedBound =
@@ -895,6 +919,30 @@ export const onLocationUpdate = functions
           newArrivals.push({ checkpointName: cpName, playerName: location.displayName, event: effect });
         }
 
+        /**
+         * #104: an effect can also put the player it hits on a clock.
+         *
+         * Only for an effect actually aimed at a player — a `gm-notify` hits nobody, and an
+         * `all-players` broadcast has no single player to hold to a deadline. Both are
+         * authoring mistakes rather than states to support.
+         */
+        if (effect.obligation && resolveAudience(effect) === 'crossing-player') {
+          const target = effect.obligation.checkpointId;
+          await openObligation({
+            db,
+            gameId,
+            playerId: userId,
+            playerName: location.displayName ?? 'A player',
+            entryId: e.id,
+            spec: effect.obligation,
+            message: effect.message ?? null,
+            checkpointName: target
+              ? checkpoints.find((c) => c.id === target)?.data.name ?? null
+              : null,
+            intervalIndex: rationIntervalIndex(gameData, nowMs),
+          });
+        }
+
         // #80: the entry can also put the checkpoint on the player map for good — the
         // marker carries only the label + location, never the effect body.
         const revealTo = revealAudienceForEntry(e, userId);
@@ -1273,6 +1321,19 @@ export const onLocationUpdate = functions
       });
 
       if (result === null) continue; // raced — another write confirmed entry first
+
+      /**
+       * #104: a confirmed crossing closes any `reach` obligation aimed at this checkpoint.
+       *
+       * Deliberately hung off the arrival the rest of the game already believes in, rather
+       * than evaluating proximity a second time — an obligation is satisfied by exactly the
+       * crossing that would have fired a hazard here, accuracy gate, pass-through rules and
+       * all. A second definition of "got there" is how the two would drift.
+       *
+       * Runs even for a district-suppressed crossing below: the player *did* reach the
+       * place they were told to reach, and #5 withholds a trap, not the truth.
+       */
+      await satisfyReachObligations(db, gameId, userId, checkpointId);
 
       // Fire each eligible, not-yet-tripped runbook entry (#67) — unless this crossing is
       // district-suppressed (#5), in which case effects are withheld (and may fire on a later

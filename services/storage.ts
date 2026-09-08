@@ -14,9 +14,17 @@ export async function uploadRationPhoto(
   gameId: string,
   playerId: string,
   intervalIndex: number,
-  localUri: string
+  localUri: string,
+  /**
+   * #104: which meal of the window this is. 0 is the ordinary single ration and keeps the
+   * original path exactly, so nothing about an existing game changes; a `rations`
+   * obligation asking for two puts the second at `{interval}_1.jpg`. Storage rules match
+   * on `{fileName}`, so the extra suffix needs no rules change.
+   */
+  sequence = 0
 ): Promise<string> {
-  const ref = storageRef(storage, `games/${gameId}/rations/${playerId}/${intervalIndex}.jpg`);
+  const name = sequence === 0 ? `${intervalIndex}` : `${intervalIndex}_${sequence}`;
+  const ref = storageRef(storage, `games/${gameId}/rations/${playerId}/${name}.jpg`);
   // Set contentType explicitly: putFile doesn't always infer it from the camera's
   // cache file, and an unset contentType trips the Storage rules' image check.
   await putFile(ref, localUri, { contentType: 'image/jpeg' });

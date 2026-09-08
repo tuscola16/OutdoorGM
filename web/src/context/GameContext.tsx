@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore';
 import { db, Collections } from '@/services/firebase';
 import { gameConfig, gamePhase } from '@/services/gameService';
-import type { Game, Checkpoint, RunbookEntry, GameMember, PlayerLocation, Arrival, GamePhase, RationSubmission, ScheduledEvent, EntryTrip, RevealedMarker, GameItem } from '@shared/types';
+import type { Game, Checkpoint, RunbookEntry, GameMember, PlayerLocation, Arrival, GamePhase, RationSubmission, ScheduledEvent, EntryTrip, RevealedMarker, GameItem, Obligation } from '@shared/types';
 import { LocationStabilizer, type StabilizedLocation } from '@shared/common/locationStabilizer';
 
 interface GameContextValue {
@@ -31,6 +31,8 @@ interface GameContextValue {
   rations: RationSubmission[];
   /** #105: the numbered-card registry (GM only) — every printed card. */
   items: GameItem[];
+  /** #104: open orders with a deadline (GM only) — "who is on a clock right now". */
+  obligations: Obligation[];
   /** Run-sheet timed actions (GM only, #11). */
   scheduledEvents: ScheduledEvent[];
   /** Runbook entries that have actually fired, per player (GM only, #67/#73). */
@@ -63,6 +65,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [arrivals, setArrivals] = useState<Arrival[]>([]);
   const [rations, setRations] = useState<RationSubmission[]>([]);
   const [items, setItems] = useState<GameItem[]>([]);
+  const [obligations, setObligations] = useState<Obligation[]>([]);
   const [scheduledEvents, setScheduledEvents] = useState<ScheduledEvent[]>([]);
   const [entryTrips, setEntryTrips] = useState<EntryTrip[]>([]);
   const [markers, setMarkers] = useState<RevealedMarker[]>([]);
@@ -193,6 +196,21 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return () => { unsub(); setItems([]); };
   }, [gameId, myRole]);
 
+  /**
+   * Obligations (GM only, #104) — the whole collection, because the GM's question is
+   * "who is on a clock right now" across the field. The player-side query lives on the
+   * mobile play screen and is scoped to their own uid, which is all the rules allow.
+   */
+  useEffect(() => {
+    if (!gameId || myRole !== 'gm') return;
+    const unsub = onSnapshot(
+      collection(db, Collections.GAMES, gameId, Collections.OBLIGATIONS),
+      (snap) => setObligations(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Obligation))),
+      (err) => console.error('[GameContext] obligations listener error', err)
+    );
+    return () => { unsub(); setObligations([]); };
+  }, [gameId, myRole]);
+
   // Run-sheet (GM only, #11).
   useEffect(() => {
     if (!gameId || myRole !== 'gm') return;
@@ -238,7 +256,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <GameContext.Provider
-      value={{ game, phase: gamePhase(game), myRole, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, items, scheduledEvents, entryTrips, markers, loadGame, clearGame }}
+      value={{ game, phase: gamePhase(game), myRole, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, items, obligations, scheduledEvents, entryTrips, markers, loadGame, clearGame }}
     >
       {children}
     </GameContext.Provider>
