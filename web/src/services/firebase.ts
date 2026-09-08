@@ -50,6 +50,7 @@ export const Collections = {
   MARKERS: 'markers',
   /** #105: the numbered-card registry. GM-only. */
   OBLIGATIONS: 'obligations',
+  REDEMPTIONS: 'redemptions',
   ITEMS: 'items',
   ENTRY_TRIPS: 'entryTrips',
 } as const;

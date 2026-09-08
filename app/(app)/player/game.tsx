@@ -18,6 +18,7 @@ import { ObligationCard } from '@/components/ObligationCard';
 import { PostGameMedia } from '@/components/PostGameMedia';
 import { PlayerRoster } from '@/components/PlayerRoster';
 import { TrapKitPanel } from '@/components/TrapKitPanel';
+import { RedemptionPanel } from '@/components/RedemptionPanel';
 import { Tutorial } from '@/components/Tutorial';
 import { BroadcastsProvider } from '@/context/BroadcastsContext';
 import { DiedOverlay } from '@/components/DiedOverlay';
@@ -1177,6 +1178,10 @@ export default function PlayerGameScreen() {
                   the Stats tab rather than over the map, because it is a deliberate act
                   performed standing still, not something to fumble mid-walk. */}
               {gameId && <TrapKitPanel gameId={gameId} roster={roster} selfId={user?.uid} />}
+              {/* #106: spend a voucher or medkit — the loop rules 37–38 ran over WhatsApp. */}
+              {gameId && user && (
+                <RedemptionPanel gameId={gameId} playerId={user.uid} obligations={myObligations} />
+              )}
 
               {/* #88: who's left. Names only — the projection carries nothing else, and a
                   dead player leaves the list rather than being shown as dead, so it never

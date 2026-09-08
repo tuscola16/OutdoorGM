@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore';
 import { db, Collections } from '@/services/firebase';
 import { gameConfig, gamePhase } from '@/services/gameService';
-import type { Game, Checkpoint, RunbookEntry, GameMember, PlayerLocation, Arrival, GamePhase, RationSubmission, ScheduledEvent, EntryTrip, RevealedMarker, GameItem, Obligation } from '@shared/types';
+import type { Game, Checkpoint, RunbookEntry, GameMember, PlayerLocation, Arrival, GamePhase, RationSubmission, ScheduledEvent, EntryTrip, RevealedMarker, GameItem, Obligation, Redemption } from '@shared/types';
 import { LocationStabilizer, type StabilizedLocation } from '@shared/common/locationStabilizer';
 
 interface GameContextValue {
@@ -33,6 +33,8 @@ interface GameContextValue {
   items: GameItem[];
   /** #104: open orders with a deadline (GM only) — "who is on a clock right now". */
   obligations: Obligation[];
+  /** #106: cards awaiting or holding a GM verdict. */
+  redemptions: Redemption[];
   /** Run-sheet timed actions (GM only, #11). */
   scheduledEvents: ScheduledEvent[];
   /** Runbook entries that have actually fired, per player (GM only, #67/#73). */
@@ -66,6 +68,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [rations, setRations] = useState<RationSubmission[]>([]);
   const [items, setItems] = useState<GameItem[]>([]);
   const [obligations, setObligations] = useState<Obligation[]>([]);
+  const [redemptions, setRedemptions] = useState<Redemption[]>([]);
   const [scheduledEvents, setScheduledEvents] = useState<ScheduledEvent[]>([]);
   const [entryTrips, setEntryTrips] = useState<EntryTrip[]>([]);
   const [markers, setMarkers] = useState<RevealedMarker[]>([]);
@@ -211,6 +214,21 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return () => { unsub(); setObligations([]); };
   }, [gameId, myRole]);
 
+  // Redemptions (GM only, #106) — the review queue, newest first like the ration feed.
+  useEffect(() => {
+    if (!gameId || myRole !== 'gm') return;
+    const unsub = onSnapshot(
+      query(
+        collection(db, Collections.GAMES, gameId, Collections.REDEMPTIONS),
+        orderBy('submittedAt', 'desc'),
+        limit(200)
+      ),
+      (snap) => setRedemptions(snap.docs.map((d) => ({ id: d.id, ...d.data() } as Redemption))),
+      (err) => console.error('[GameContext] redemptions listener error', err)
+    );
+    return () => { unsub(); setRedemptions([]); };
+  }, [gameId, myRole]);
+
   // Run-sheet (GM only, #11).
   useEffect(() => {
     if (!gameId || myRole !== 'gm') return;
@@ -256,7 +274,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <GameContext.Provider
-      value={{ game, phase: gamePhase(game), myRole, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, items, obligations, scheduledEvents, entryTrips, markers, loadGame, clearGame }}
+      value={{ game, phase: gamePhase(game), myRole, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, items, obligations, redemptions, scheduledEvents, entryTrips, markers, loadGame, clearGame }}
     >
       {children}
     </GameContext.Provider>

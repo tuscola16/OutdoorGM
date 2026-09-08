@@ -520,6 +520,48 @@ export async function submitRation(
   });
 }
 
+/**
+ * Redeem a numbered card (ROADMAP #106) — a voucher or a medkit, photographed to be spent.
+ *
+ * Goes through the `submitRedemption` callable so the registry lookup and the already-spent
+ * check happen server-side; `firestore.rules` closes client creates entirely. Pass
+ * `targetObligationId` when a medkit is being spent to cancel a #104 deadline, which is
+ * what *"can be cancelled by a medkit"* has been promising the player all along.
+ *
+ * **Trap kits do not come through here** — they arm with `armPlayerTrap` (#97), because a
+ * code and a site are the two things that mechanic needs and a photo is neither.
+ */
+export async function submitRedemption(args: {
+  gameId: string;
+  kind: 'voucher' | 'medkit';
+  number: string;
+  photoUrl: string;
+  targetObligationId?: string | null;
+}): Promise<void> {
+  const callable = httpsCallable(functions, 'submitRedemption');
+  await callable({
+    gameId: args.gameId,
+    kind: args.kind,
+    number: args.number,
+    photoUrl: args.photoUrl,
+    targetObligationId: args.targetObligationId ?? null,
+  });
+}
+
+/** GM approves or rejects a redemption (#106). Server-side: approval spends the card. */
+export async function reviewRedemption(
+  gameId: string,
+  redemptionId: string,
+  status: 'valid' | 'rejected',
+  rejectReason?: string
+): Promise<{ cancelledObligation: boolean }> {
+  const callable = httpsCallable(functions, 'reviewRedemption');
+  const res = await callable({
+    gameId, redemptionId, status, rejectReason: rejectReason ?? null,
+  });
+  return { cancelledObligation: !!(res.data as { cancelledObligation?: boolean })?.cancelledObligation };
+}
+
 /** GM marks a submitted ration valid or rejected. */
 export async function reviewRation(
   gameId: string,

@@ -25,6 +25,7 @@ import { checkpointsToCsv } from '@/services/checkpointCsv';
 import { downloadCsv } from '@/services/csv';
 import { CheckpointImportModal } from '@/components/CheckpointImportModal';
 import { DistrictsModal } from '@/components/DistrictsModal';
+import { RedemptionsModal } from '@/components/RedemptionsModal';
 import { ItemsModal } from '@/components/ItemsModal';
 import { checkCard } from '@/services/itemsCsv';
 import { normalizeYoutubeUrl, normalizePhotosUrl } from '@shared/common/mediaLinks';
@@ -63,7 +64,7 @@ function boundaryQuad(b: MapBoundary): { latitude: number; longitude: number }[]
 export function GameScreen() {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
-  const { game, phase, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, items, obligations, entryTrips, markers, loadGame, clearGame } = useGame();
+  const { game, phase, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, items, obligations, redemptions, entryTrips, markers, loadGame, clearGame } = useGame();
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [showCodes, setShowCodes] = useState(false);
@@ -72,6 +73,7 @@ export function GameScreen() {
   const [showGmMessages, setShowGmMessages] = useState(false); // co-GM messaging (#40)
   const [showConfig, setShowConfig] = useState(false);
   const [showRations, setShowRations] = useState(false);
+  const [showRedemptions, setShowRedemptions] = useState(false); // #106
   // #41 end-game: tap-to-place rally flow + the live rally point (from the marker doc).
   const [placingRally, setPlacingRally] = useState(false);
   const [rallyDraft, setRallyDraft] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -231,6 +233,7 @@ export function GameScreen() {
 
   const rationsEnabled = gameConfig(game).rationsEnabled;
   const pendingRations = rations.filter((r) => r.status === 'pending').length;
+  const pendingRedemptions = redemptions.filter((r) => r.status === 'pending').length;
 
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
@@ -332,6 +335,9 @@ export function GameScreen() {
             busy={busy}
             rationsEnabled={rationsEnabled}
             pendingRations={pendingRations}
+            redemptionCount={redemptions.length}
+            pendingRedemptions={pendingRedemptions}
+            onOpenRedemptions={() => setShowRedemptions(true)}
             mapOverlay={game?.mapOverlay}
             placingRally={placingRally}
             rallyPoint={placingRally ? rallyDraft : rally}
@@ -452,6 +458,15 @@ export function GameScreen() {
       )}
       {showConfig && (
         <ConfigModal gameId={gameId!} initial={gameConfig(game)} gameDateInitial={game?.gameDate ?? null} phase={phase} onClose={() => setShowConfig(false)} />
+      )}
+      {showRedemptions && (
+        <RedemptionsModal
+          gameId={gameId!}
+          redemptions={redemptions}
+          items={items}
+          obligations={obligations}
+          onClose={() => setShowRedemptions(false)}
+        />
       )}
       {showRations && (
         <RationsModal
@@ -1519,7 +1534,7 @@ function LobbyView({
 function PlayView({
   gameId, phase, remaining, aliveCount, activeCount, arrivalsCount, notReporting, sosPlayers,
   checkpoints, runbookEntries, playerLocations, sosUserIds, deathMarkers, boundary, arrivals, entryTrips, members, busy,
-  rationsEnabled, pendingRations, onOpenRations, mapOverlay,
+  rationsEnabled, pendingRations, onOpenRations, redemptionCount, pendingRedemptions, onOpenRedemptions, mapOverlay,
   placingRally, rallyPoint, rallyDraftSet, onPlaceRally, onStartPlaceRally, onCancelRally, onConfirmEndgame,
   onBroadcast, onAckSos, onClearSos, onOpenPlayers, onEnd, onDeclareVictor, onReopenPlay, allDropsCleared, dropsCleared, dropTotal, winnerName,
 }: {
@@ -1544,6 +1559,9 @@ function PlayView({
   busy: boolean;
   rationsEnabled: boolean;
   pendingRations: number;
+  /** #106: total cards redeemed, so the button hides in a game that uses none. */
+  redemptionCount: number;
+  pendingRedemptions: number;
   mapOverlay?: Game['mapOverlay'] | null;
   placingRally: boolean;
   rallyPoint: { latitude: number; longitude: number } | null;
@@ -1553,6 +1571,7 @@ function PlayView({
   onCancelRally: () => void;
   onConfirmEndgame: () => void;
   onOpenRations: () => void;
+  onOpenRedemptions: () => void;
   onBroadcast: () => void;
   onAckSos: (userId: string) => void;
   onClearSos: (userId: string) => void;
@@ -1670,6 +1689,18 @@ function PlayView({
             style={pendingRations > 0 ? { borderColor: 'var(--primary)', color: 'var(--primary)' } : undefined}
           >
             🍽 Ration review{pendingRations > 0 ? ` (${pendingRations} pending)` : ''}
+          </button>
+        )}
+
+        {/* #106: the loop rules 37-38 ran over WhatsApp. Only shown once a card exists,
+            so a game that never uses vouchers or medkits never sees the button. */}
+        {redemptionCount > 0 && (
+          <button
+            className="btn btn--ghost"
+            onClick={onOpenRedemptions}
+            style={pendingRedemptions > 0 ? { borderColor: 'var(--primary)', color: 'var(--primary)' } : undefined}
+          >
+            🎟 Card redemptions{pendingRedemptions > 0 ? ` (${pendingRedemptions} pending)` : ''}
           </button>
         )}
 

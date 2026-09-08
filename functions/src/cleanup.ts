@@ -135,6 +135,10 @@ export const cleanupRationPhotosOnGameEnd = functions.firestore
       // that transition — the delete is idempotent, so a game that did pass through it just
       // finds nothing left.
       admin.storage().bucket().deleteFiles({ prefix: `games/${gameId}/rations/`, force: true }),
+      // #106: redemption photos are the same liability as ration photos — a season of
+      // pictures of people holding cards — and are swept on the same trigger for the same
+      // reason: they only matter while the game is being played.
+      admin.storage().bucket().deleteFiles({ prefix: `games/${gameId}/redemptions/`, force: true }),
       // #42 arena overlay — a GM-uploaded image of up to 15 MB per game. Nothing renders it
       // after the game ends, and no other path deletes it, so without this every finished
       // game leaves its overlay in Storage permanently.

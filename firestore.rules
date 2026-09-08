@@ -317,6 +317,20 @@ service cloud.firestore {
         allow delete: if isGameGM(gameId);
       }
 
+      // Card redemptions (#106) — the same shape as `rations` above, and for the same
+      // reasons. Creates are closed to clients: `submitRedemption` does the registry
+      // lookup and the already-spent check with the admin SDK, where a player can't
+      // reach them. Reviews go through `reviewRedemption`, so a player can never mark
+      // their own card valid — the write that spends it and cancels their deadline.
+      match /redemptions/{redemptionId} {
+        // `resource == null` mirrors the rations rule: the player's panel subscribes to
+        // its own deterministic doc id before that doc exists, and referencing
+        // `resource.data` on a missing doc errors → denies → kills the listener.
+        allow read: if isGameGM(gameId)
+          || (isSignedIn() && (resource == null || resource.data.playerId == request.auth.uid));
+        allow create, update, delete: if false;
+      }
+
       // Player obligations (#104) — an order with a deadline: reach a site, or eat N
       // rations this window. The owning player reads their own rows, because the whole
       // point is a countdown they can see; GMs read all, because "who is on a clock right

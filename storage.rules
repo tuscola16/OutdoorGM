@@ -32,6 +32,20 @@ service firebase.storage {
             || request.resource.contentType.matches('image/.*'));
     }
 
+    // Card redemption photos (#106) — vouchers and medkits, photographed to be spent.
+    // Identical shape and identical reasoning to the ration path above: the player writes
+    // only under their own uid, GMs review through the tokenized download URL saved on the
+    // redemption doc, and the size/type caps are the same. Swept with the ration photos
+    // when the game ends.
+    match /games/{gameId}/redemptions/{playerId}/{fileName} {
+      allow read: if isSignedIn() && request.auth.uid == playerId;
+      allow write: if isSignedIn()
+        && request.auth.uid == playerId
+        && request.resource.size < 10 * 1024 * 1024
+        && (request.resource.contentType == null
+            || request.resource.contentType.matches('image/.*'));
+    }
+
     // Custom arena map overlay (#42): one image per game, georeferenced onto the map.
     // Storage rules can't read Firestore (see the note above), so GM-only *write* can't be
     // enforced here. Two things close the gap instead:

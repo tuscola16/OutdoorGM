@@ -1379,6 +1379,46 @@ export interface GameItem {
   createdAt?: FsTimestamp;
 }
 
+export type RedemptionStatus = 'pending' | 'valid' | 'rejected';
+
+/**
+ * A numbered card a player has cashed in (ROADMAP #106).
+ *
+ * Rules 37–38 and the morning-of sheet routed two mechanics entirely outside the app:
+ * *"send Shannon a photo of the trap card via whatsapp or text, wait for confirmation…"*
+ * and *"send a photo of the medkit and rip up the medkit, or we will trigger the trap
+ * consequences."* #97 already closed the arming half — `armPlayerTrap` takes a code,
+ * resolves the site from the player's own fix, and honours exclusions, which is exactly
+ * what rule 37 asks for. This is *consumption*: photograph a numbered card, have a GM
+ * approve it, and have that approval do something.
+ *
+ * It is the ration pipeline — live camera capture, Storage upload, GM valid/reject —
+ * generalized from one item kind to four, which is why it is cheaper than it looks. The
+ * loop exists; it was welded to rations.
+ *
+ * Path: `games/{gameId}/redemptions/{playerId}_{kind}_{number}` — deterministic, so a
+ * re-submit is idempotent, exactly like a ration.
+ */
+export interface Redemption {
+  id: string;
+  playerId: string;
+  playerName: string;
+  kind: ItemKind;
+  /** As printed on the card. */
+  number: string;
+  /** Firebase Storage download URL, same member-scoped shape as a ration photo. */
+  photoUrl: string;
+  /** #104: the obligation a medkit is being spent to cancel. */
+  targetObligationId?: string | null;
+  status: RedemptionStatus;
+  submittedAt: FsTimestamp;
+  reviewedAt?: FsTimestamp | null;
+  reviewedBy?: string | null;
+  rejectReason?: string | null;
+  /** Set by the review when the redemption actually cancelled an obligation. */
+  cancelledObligation?: boolean;
+}
+
 export interface ActiveGame {
   gameId: string;
   role: UserRole;

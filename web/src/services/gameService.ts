@@ -70,6 +70,24 @@ export function rationInterval(
   return { index, total, windowStartsAt, windowEndsAt, isPlaying, isOpen };
 }
 
+/**
+ * GM approves or rejects a card redemption (#106). Server-side, because approval is what
+ * spends the card and cancels the player's #104 deadline — neither of which a client should
+ * be able to do directly.
+ */
+export async function reviewRedemption(
+  gameId: string,
+  redemptionId: string,
+  status: 'valid' | 'rejected',
+  rejectReason?: string
+): Promise<{ cancelledObligation: boolean }> {
+  const callable = httpsCallable(functions, 'reviewRedemption');
+  const res = await callable({ gameId, redemptionId, status, rejectReason: rejectReason ?? null });
+  return {
+    cancelledObligation: !!(res.data as { cancelledObligation?: boolean })?.cancelledObligation,
+  };
+}
+
 /** GM marks a submitted ration valid or rejected (web mirror of the mobile
  * reviewRation). Players have no access; only GMs review. */
 export async function reviewRation(

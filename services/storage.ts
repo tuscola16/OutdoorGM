@@ -30,3 +30,25 @@ export async function uploadRationPhoto(
   await putFile(ref, localUri, { contentType: 'image/jpeg' });
   return getDownloadURL(ref);
 }
+
+/**
+ * Upload a card-redemption photo (ROADMAP #106) and return its download URL.
+ *
+ * Same shape and same rules as `uploadRationPhoto` above — this loop *is* the ration loop,
+ * generalized from one item kind to four. The path is deterministic per card, so a player
+ * retaking a blurred photo of the same medkit overwrites it rather than orphaning the first.
+ */
+export async function uploadRedemptionPhoto(
+  gameId: string,
+  playerId: string,
+  kind: string,
+  number: string,
+  localUri: string
+): Promise<string> {
+  const ref = storageRef(
+    storage,
+    `games/${gameId}/redemptions/${playerId}/${kind}_${number}.jpg`
+  );
+  await putFile(ref, localUri, { contentType: 'image/jpeg' });
+  return getDownloadURL(ref);
+}

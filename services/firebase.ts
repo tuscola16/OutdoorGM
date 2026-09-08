@@ -73,5 +73,7 @@ export const Collections = {
   /** #67/#73: per-player/per-entry trip latches. GM-readable; the alerts feed (#83). */
   /** #104: player obligations — server-written, player reads their own. */
   OBLIGATIONS: 'obligations',
+  /** #106: card redemptions — created only by the submitRedemption callable. */
+  REDEMPTIONS: 'redemptions',
   ENTRY_TRIPS: 'entryTrips',
 } as const;
