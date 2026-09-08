@@ -7,6 +7,7 @@ import {
 import { KIND_META, KIND_ORDER, TRIGGER_META, TRIGGER_ORDER } from '@/services/checkpointKinds';
 import { Modal } from '@/components/Modal';
 import { RunbookImportModal } from '@/components/RunbookImportModal';
+import { PresetModal } from '@/components/PresetModal';
 import { runbookToCsv } from '@/services/runbookCsv';
 import { downloadCsv } from '@/services/csv';
 import { EntryEditor } from '@/components/EntryEditor';
@@ -110,6 +111,8 @@ export function RunbookScreen() {
   // #103: CSV round trip. Export is the safe half and ships first — it is also how a GM
   // gets last year's runbook into a spreadsheet to edit for the next game.
   const [csvFile, setCsvFile] = useState<{ name: string; text: string } | null>(null);
+  // #107: bulk-author one template across a multi-select of checkpoints.
+  const [showPresets, setShowPresets] = useState(false);
 
   function exportCsv() {
     const stamp = new Date().toISOString().slice(0, 10);
@@ -172,7 +175,13 @@ export function RunbookScreen() {
               Add a checkpoint on the map first — runbook entries attach to a checkpoint.
             </p>
           ) : (
-            <NewEntryButton checkpoints={checkpoints} onPick={(cpId) => setSelected(`new:${cpId}`)} />
+            <>
+              <NewEntryButton checkpoints={checkpoints} onPick={(cpId) => setSelected(`new:${cpId}`)} />
+              {/* #107: the same entry twelve times is what Day 1 typed by hand. */}
+              <button className="btn btn--ghost btn--block" onClick={() => setShowPresets(true)}>
+                ✨ Apply a preset
+              </button>
+            </>
           )}
 
           {runbookEntries.length > 0 && (
@@ -227,6 +236,15 @@ export function RunbookScreen() {
           checkpoints={checkpoints}
           existing={runbookEntries}
           onClose={() => setCsvFile(null)}
+        />
+      )}
+
+      {showPresets && (
+        <PresetModal
+          gameId={gameId!}
+          checkpoints={checkpoints}
+          existing={runbookEntries}
+          onClose={() => setShowPresets(false)}
         />
       )}
 

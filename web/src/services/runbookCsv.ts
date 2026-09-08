@@ -3,6 +3,7 @@ import type {
   CheckpointKind, NotifyAudience, TimedBound, Checkpoint,
 } from '@shared/types';
 import { parseCsvTable, cell, unknownColumns, toCsv, type CsvTable } from './csv';
+import { firesSilently } from '@shared/common/runbook';
 
 /**
  * The runbook CSV contract (ROADMAP #103) — the night-before authoring surface.
@@ -464,9 +465,9 @@ function readEffect(
   }
 
   // A deliverable effect with no message is a silent no-op — Day 1 shipped one by
-  // accident, a `notify` whose text was never filled in. `gm-notify` is exempt: the GM
-  // gets the arrival either way, and the message is genuinely optional there.
-  if (requireMessage && kind !== 'gm-notify' && !effect.message) {
+  // accident, a `notify` whose text was never filled in. Shared with #107's preset builder
+  // so the two authoring paths cannot drift on what counts as silent.
+  if (firesSilently(effect, requireMessage)) {
     errors.push(`Line ${r.line} (\`${key}\`): a \`${kind}\` needs a message — without one it fires silently.`);
     return null;
   }

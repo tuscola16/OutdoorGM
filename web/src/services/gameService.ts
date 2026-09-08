@@ -779,6 +779,32 @@ export async function addRunbookEntry(
   return ref.id;
 }
 
+/**
+ * Write a preset across many checkpoints at once (ROADMAP #107).
+ *
+ * `addDoc`-shaped ids, not the importer's `imp_` namespace: a preset is *authoring*, and
+ * what it produces has to be indistinguishable from an entry typed in the editor — openable,
+ * editable, and not silently replaced by the next CSV import.
+ *
+ * `createdAt` is staggered by index for the same reason the importer staggers it: priority
+ * ties break by creation order, and a batch stamps every row in the same millisecond.
+ */
+export async function addRunbookEntries(
+  gameId: string,
+  entries: readonly Omit<RunbookEntry, 'id' | 'createdAt'>[]
+): Promise<number> {
+  const col = runbookCol(gameId);
+  const base = Date.now();
+  for (let i = 0; i < entries.length; i += IMPORT_CHUNK) {
+    const batch = writeBatch(db);
+    entries.slice(i, i + IMPORT_CHUNK).forEach((entry, j) => {
+      batch.set(doc(col), { ...entry, createdAt: Timestamp.fromMillis(base + i + j) });
+    });
+    await batch.commit();
+  }
+  return entries.length;
+}
+
 /** Update a runbook entry. Pass `deleteField()` to drop trigger-specific fields. */
 export async function updateRunbookEntry(
   gameId: string,
@@ -1008,4 +1034,33 @@ export async function setMemberDistrict(
   await updateDoc(doc(db, Collections.GAMES, gameId, Collections.MEMBERS, userId), {
     district: trimmed === '' ? deleteField() : trimmed,
   });
+}
+
+/**
+ * Assign districts to many players at once (ROADMAP #116).
+ *
+ * **Not one member doc in Stonedam Day 1 carried a district.** The workbook assigned all
+ * twelve with `RAND()`, the Traps tab's "do not give the trap if both tributes from the
+ * same district arrive together" depends on it, and #5's same-district suppression is fully
+ * built — so a mechanic the game was designed around never ran, because assigning it meant
+ * twelve individual edits through a per-player prompt at 9pm the night before.
+ *
+ * One batch, so the roster never renders half-paired. An empty string clears.
+ */
+export async function setMemberDistricts(
+  gameId: string,
+  assignments: { userId: string; district: string | null }[]
+): Promise<number> {
+  const col = collection(db, Collections.GAMES, gameId, Collections.MEMBERS);
+  for (let i = 0; i < assignments.length; i += IMPORT_CHUNK) {
+    const batch = writeBatch(db);
+    for (const a of assignments.slice(i, i + IMPORT_CHUNK)) {
+      const trimmed = a.district?.trim() ?? '';
+      batch.update(doc(col, a.userId), {
+        district: trimmed === '' ? deleteField() : trimmed,
+      });
+    }
+    await batch.commit();
+  }
+  return assignments.length;
 }

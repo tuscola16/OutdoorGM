@@ -24,6 +24,7 @@ import { parseGpxWaypoints, expandBoundary, type GpxParseResult } from '@/servic
 import { checkpointsToCsv } from '@/services/checkpointCsv';
 import { downloadCsv } from '@/services/csv';
 import { CheckpointImportModal } from '@/components/CheckpointImportModal';
+import { DistrictsModal } from '@/components/DistrictsModal';
 import { normalizeYoutubeUrl, normalizePhotosUrl } from '@shared/common/mediaLinks';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, Collections } from '@/services/firebase';
@@ -2003,6 +2004,7 @@ function PlayersModal({
 }) {
   // Players and GMs are different jobs, so they get their own tab rather than one mixed list.
   const [tab, setTab] = useState<'players' | 'gms'>('players');
+  const [showDistricts, setShowDistricts] = useState(false); // #116
   // A game must always keep ≥ 1 GM (#50): true when m is the only GM.
   const isLastGM = (m: GameMember) =>
     m.role === 'gm' && members.filter((x) => x.role === 'gm').length <= 1;
@@ -2106,11 +2108,32 @@ function PlayersModal({
           </button>
         ))}
       </div>
-      <div style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
-        {tab === 'players'
-          ? `${players.length} player${players.length !== 1 ? 's' : ''} · ${alive} alive${districtCount > 0 ? ` · ${districtCount} district${districtCount !== 1 ? 's' : ''}` : ''}`
-          : `${gms.length} GM${gms.length !== 1 ? 's' : ''} running this game`}
+      <div style={{ display: 'flex', alignItems: 'center', gap: 8 }}>
+        <div style={{ flex: 1, fontSize: 13, color: 'var(--text-secondary)' }}>
+          {tab === 'players'
+            ? `${players.length} player${players.length !== 1 ? 's' : ''} · ${alive} alive${districtCount > 0 ? ` · ${districtCount} district${districtCount !== 1 ? 's' : ''}` : ''}`
+            : `${gms.length} GM${gms.length !== 1 ? 's' : ''} running this game`}
+        </div>
+        {/* #116: twelve individual edits through a prompt is why Day 1 shipped with none. */}
+        {tab === 'players' && players.length > 0 && (
+          <button
+            className="btn btn--ghost"
+            style={{ padding: '6px 10px', fontSize: 12 }}
+            onClick={() => setShowDistricts(true)}
+          >
+            Districts…
+          </button>
+        )}
       </div>
+      {showDistricts && (
+        <DistrictsModal
+          gameId={gameId}
+          players={players.map((m) => ({
+            userId: m.userId, displayName: m.displayName, district: m.district,
+          }))}
+          onClose={() => setShowDistricts(false)}
+        />
+      )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 8, maxHeight: 380, overflowY: 'auto' }}>
         {tab === 'players' && players.length === 0 && <p style={{ color: 'var(--text-secondary)' }}>No players have joined yet.</p>}
         {tab === 'gms' && gms.length === 0 && <p style={{ color: 'var(--text-secondary)' }}>No GMs yet.</p>}
