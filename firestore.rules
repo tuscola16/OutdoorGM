@@ -217,7 +217,21 @@ service cloud.firestore {
               && (request.resource.data.get('sosAckAt', null) == resource.data.get('sosAckAt', null)
                   || request.resource.data.get('sosAckAt', null) == null)
               && (request.resource.data.get('outAt', null) == resource.data.get('outAt', null)
-                  || request.resource.data.outAt == request.time));
+                  || request.resource.data.outAt == request.time)
+              /**
+               * #115: a death report is written once and not revised.
+               *
+               * Attribution is honour-system like every other death report here, so the
+               * guard is not against lying — it is against *changing your mind*. Once
+               * `killedBy` is set, only a GM may alter it; while it is still absent a
+               * player may fill it in, which is what the death screen does. Same for the
+               * manifest: the cleanup crew acts on it, and a list edited after they set
+               * out is worse than one that is merely incomplete.
+               */
+              && (resource.data.get('killedBy', null) == null
+                  || request.resource.data.get('killedBy', null) == resource.data.get('killedBy', null))
+              && (resource.data.get('deathManifest', null) == null
+                  || request.resource.data.get('deathManifest', null) == resource.data.get('deathManifest', null)));
 
         // A GM may remove anyone; a user may remove their own membership (leave /
         // delete account) — BUT member docs are delete-locked during `play` (#20):

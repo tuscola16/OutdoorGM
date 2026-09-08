@@ -66,6 +66,13 @@ export function PlayerRoster({
             {/* An open safety alert is the one piece of state worth showing a player about
                 another player — #94 makes the field the rescue crew. */}
             {r.sos && <Ionicons name="alert-circle" size={15} color={Colors.danger} />}
+            {/* #115: kills, from who everyone else named. Standings only — during play a
+                kill count would be a scoreboard of who to hunt, which is exactly what #88
+                dropped dead players from the roster to avoid. Hidden at zero, so a game
+                where nobody filed a report reads as it did before. */}
+            {standings && !!r.kills && (
+              <Text style={styles.kills}>☠️ {r.kills}</Text>
+            )}
             {standings && (
               <Text style={styles.time}>
                 {r.playedMs != null ? formatDuration(r.playedMs) : '—'}
@@ -94,5 +101,6 @@ const styles = StyleSheet.create({
   name: { flex: 1, color: Colors.text, fontSize: 14, fontWeight: '600' },
   nameSelf: { color: Colors.primary },
   time: { color: Colors.textSecondary, fontSize: 13, fontVariant: ['tabular-nums'] },
+  kills: { color: Colors.textSecondary, fontSize: 12 },
   empty: { color: Colors.textMuted, fontSize: 13 },
 });

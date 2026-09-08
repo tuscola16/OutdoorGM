@@ -1313,7 +1313,9 @@ export default function PlayerGameScreen() {
         )}
         {/* #89: full-screen and blocking, shown once per game per device. Rendered last so
             it sits over everything, including the alert overlay. */}
-        {gameId && <DiedOverlay gameId={gameId} out={out} />}
+        {gameId && (
+          <DiedOverlay gameId={gameId} out={out} userId={user?.uid} roster={roster} />
+        )}
         <Tutorial visible={showTutorial} onDone={dismissTutorial} rules={rules} spectatorMap={config.spectatorMapEnabled === true} />
         {/*
           #111: the numbered rulebook, reachable at any point in the game rather than once

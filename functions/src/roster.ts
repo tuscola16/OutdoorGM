@@ -30,6 +30,8 @@ interface MemberLike {
   sos?: boolean;
   /** #111: when they scrolled to the end of the rulebook. */
   rulesAckAt?: admin.firestore.Timestamp | null;
+  /** #115: who they said killed them. */
+  killedBy?: string | null;
   /** #91: ever held the player role. Never cleared once set. */
   everPlayer?: boolean;
   /** #91: the frozen run, written when they stop being a player. */
@@ -188,6 +190,15 @@ export async function projectRoster(
       if (frozen?.outAt) row.endedAt = frozen.outAt;
       else if (endedAtStamp) row.endedAt = endedAtStamp;
       row.ended = frozen?.ended ?? (m.out ? causeToEnd(m.cause) : 'survived');
+      /**
+       * #115: kills, counted from who everyone else said killed them.
+       *
+       * **Post-game only**, alongside `playedMs`, and for the same reason: during play a
+       * kill count is a live scoreboard of who to hunt, which is exactly what #88 dropped
+       * dead players from the roster to avoid. Self-reported and therefore honour-system,
+       * like every other death report here.
+       */
+      row.kills = wanted.filter((other) => other.killedBy === uid).length;
     }
     // A full `set` rather than a merge: the during-play rows must not keep a `playedMs` a
     // previous results-phase projection left behind (the #21 revive path reopens a finished

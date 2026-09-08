@@ -971,6 +971,23 @@ export interface GameMember {
   /** Player marked themselves out of the game (phase: play). */
   out?: boolean;
   outAt?: FsTimestamp | null;
+  /**
+   * ROADMAP #115: who they say killed them, and what they left behind.
+   *
+   * Rule 21 says tap "I've been killed" in the app; the morning-of sheet *also* says
+   * message the GMs before you move. The duplication exists because the button captured
+   * neither of the two things a GM actually needs — **who**, and **what was left there**:
+   * *"leave your bag where you died… that is how we know where your stuff is in case no one
+   * else picks it up."*
+   *
+   * Self-reported, and therefore honour-system like every other death report in this game.
+   * `killedBy` is null for an environmental death, a starvation, a GM elimination, or a
+   * player who simply did not see who it was.
+   */
+  killedBy?: string | null;
+  killedByName?: string | null;
+  /** What was left at the death site, for the cleanup crew's retrieval list. */
+  deathManifest?: string | null;
   /** Why this member is out. Pairs with `out`/`outAt`. */
   cause?: EliminationCause;
   /** Where they dropped pack/weapons on death (Rules 19, 20). */
@@ -1080,6 +1097,12 @@ export interface RosterEntry {
    * else's business.
    */
   rulesRead?: boolean;
+  /**
+   * ROADMAP #115: kills, counted from who everyone else named. **Post-game only**, like
+   * `playedMs` — during play a kill count is a live scoreboard of who to hunt, which is
+   * exactly what #88 dropped dead players from the roster to avoid.
+   */
+  kills?: number;
   /**
    * Present only in the post-game/cleanup projection, where dead players are listed again.
    * During play the row's *absence* is what says "out", so this is never `true` then.

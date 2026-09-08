@@ -2313,6 +2313,20 @@ function PlayersModal({
                       : `${Math.ceil(((o.dueAt?.toMillis?.() ?? 0) - now) / 60000)} min left`}
                   </div>
                 ))}
+                {/*
+                  #115: what rule 21 asked for out of band. It told players to tap "I've
+                  been killed" *and* message the GMs before moving, because the button
+                  captured neither who nor what was left — "leave your bag where you died…
+                  that is how we know where your stuff is." The manifest is a retrieval
+                  list for the #84 cleanup crew, so it is shown on the row, not buried.
+                */}
+                {isOut && (m.killedByName || m.deathManifest) && (
+                  <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+                    {m.killedByName && <>Killed by {m.killedByName}</>}
+                    {m.killedByName && m.deathManifest && ' · '}
+                    {m.deathManifest && <>🎒 {m.deathManifest}</>}
+                  </div>
+                )}
                 {m.sos ? (
                   <div style={{ fontSize: 12, color: m.sosAckAt ? 'var(--warning, #D4893F)' : 'var(--danger)', fontWeight: 600 }}>
                     {m.sosAckAt ? '🆘 Acknowledged · stand down when resolved' : '🆘 Needs assistance'}

@@ -1112,6 +1112,36 @@ export async function setMemberDistrict(
 }
 
 /**
+ * #115: file the death report — who, and what was left there.
+ *
+ * Rule 21 told players to tap "I've been killed" *and* message the GMs before moving,
+ * because the button captured neither of the two things a GM needs. This is that second
+ * message, as a form.
+ *
+ * Written by the dying player themselves, and **write-once**: `firestore.rules` lets a
+ * player fill in a field that is still absent but never change one that is set. The guard
+ * is not against lying — attribution is honour-system like every other death report in this
+ * game — it is against revising it, particularly the manifest, which a cleanup crew acts on.
+ */
+export async function reportDeathDetails(
+  gameId: string,
+  userId: string,
+  details: { killedBy?: string | null; killedByName?: string | null; deathManifest?: string | null }
+): Promise<void> {
+  const patch: Record<string, unknown> = {};
+  if (details.killedBy !== undefined) {
+    patch.killedBy = details.killedBy || null;
+    patch.killedByName = details.killedByName || null;
+  }
+  if (details.deathManifest !== undefined) {
+    const trimmed = details.deathManifest?.trim() ?? '';
+    if (trimmed) patch.deathManifest = trimmed;
+  }
+  if (Object.keys(patch).length === 0) return;
+  await updateDoc(doc(db, Collections.GAMES, gameId, Collections.MEMBERS, userId), patch);
+}
+
+/**
  * #102: grant or revoke a dead player's spectator map **now**, skipping the countdown.
  *
  * The control that promotion-to-GM was standing in for. Nine of Day 1's twelve tributes
