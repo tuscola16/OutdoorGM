@@ -749,6 +749,84 @@ export async function deleteRunbookEntry(gameId: string, entryId: string): Promi
 }
 
 /**
+ * Fields an import must never write, even when it replaces the rest of the doc (#103).
+ *
+ * `trapKitCode` is a secret printed on a physical card — regenerating it on every import
+ * would invalidate cards already in the field. The arming fields and `playerIds` are set
+ * during play, by `armPlayerTrap` and by the GM assigning targets; a re-import of the
+ * night-before sheet must not roll any of that back.
+ */
+const IMPORT_PRESERVED_FIELDS = [
+  'trapKitCode', 'playerIds', 'excludePlayerIds',
+  'armedBy', 'armedByName', 'armedAt', 'firedAt',
+] as const;
+
+/**
+ * Write imported runbook entries (#103).
+ *
+ * **Deterministic ids, not `addDoc`.** Each entry lands at `imp_<slug(key)>`, so re-importing
+ * an edited sheet updates the rows it wrote last time instead of duplicating all 33 and
+ * leaving the geofence to resolve by priority among identical twins. The `imp_` prefix is
+ * also the safety boundary: an import can only ever touch its own namespace, never an entry
+ * a GM authored by hand in the editor — including one authored mid-game.
+ *
+ * `setDoc` fully replaces, which is what clears fields that no longer apply (a `timed`
+ * entry edited to `always-on` must lose its `startAt`/`endAt`) — with the play-time fields
+ * above carried across explicitly.
+ *
+ * Returns how many rows were created versus updated, for the confirmation.
+ */
+export async function importRunbookEntries(
+  gameId: string,
+  prepared: { docId: string; entry: Omit<RunbookEntry, 'id' | 'createdAt'> }[]
+): Promise<{ created: number; updated: number }> {
+  const col = runbookCol(gameId);
+
+  // Read the existing docs first: we need their `createdAt` (the priority tiebreaker) and
+  // the play-time fields above. One read per row is fine at this scale — a runbook is tens
+  // of entries, and this happens once, at a desk, before a game.
+  const existing = new Map<string, DocumentData>();
+  await Promise.all(
+    prepared.map(async (p) => {
+      const snap = await getDoc(doc(col, p.docId));
+      if (snap.exists()) existing.set(p.docId, snap.data());
+    })
+  );
+
+  // Stagger `createdAt` by row index. Ties on `priority` break by creation order, and a
+  // batch stamps every row within the same millisecond — without the offset, which of two
+  // same-priority entries wins would be arbitrary. Client clock rather than
+  // `serverTimestamp()` precisely because the values have to be *distinct and ordered*.
+  const base = Date.now();
+  let created = 0;
+  let updated = 0;
+
+  for (let i = 0; i < prepared.length; i += IMPORT_CHUNK) {
+    const batch = writeBatch(db);
+    prepared.slice(i, i + IMPORT_CHUNK).forEach((p, j) => {
+      const prior = existing.get(p.docId);
+      const carried: Record<string, unknown> = {};
+      if (prior) {
+        for (const f of IMPORT_PRESERVED_FIELDS) {
+          if (prior[f] !== undefined) carried[f] = prior[f];
+        }
+        updated++;
+      } else {
+        created++;
+      }
+      batch.set(doc(col, p.docId), {
+        ...p.entry,
+        ...carried,
+        createdAt: prior?.createdAt ?? Timestamp.fromMillis(base + i + j),
+      });
+    });
+    await batch.commit();
+  }
+
+  return { created, updated };
+}
+
+/**
  * Fire a `gm-prompted` runbook entry now (#60): the GM picks target player(s). Runs
  * server-side (the fireRunbookEntry callable) so it can push to players. Omit
  * `targetPlayerIds` to deliver to every living player.
