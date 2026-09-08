@@ -134,6 +134,33 @@ async function executeAction(
   let kind = 'gm-message';
   if (ev.template === 'player-count') {
     const count = await countLivingPlayers(db, gameId);
+
+    /**
+     * ROADMAP #113: skip a toll that would repeat the last one.
+     *
+     * A fixed cadence does not fit a death curve that is flat and then vertical. Day 1
+     * seeded six 30-minute rows; two fired across an 87-minute game, and the one at 30
+     * minutes said *"12 tributes remain"* — true, and stale within the hour. Meanwhile the
+     * GM hand-typed *"4 tributes remain."* at 14:15:28, **76 seconds** after the automatic
+     * one had said 5.
+     *
+     * The per-death broadcast already carries the count (*"Aaron has fallen — 11 tributes
+     * remain."*), so once deaths start the scheduled toll is largely redundant; before
+     * they start it is the same number over and over. Suppressing an unchanged count
+     * leaves exactly the tolls that say something new.
+     *
+     * **Rule 26 promises an update every 30 minutes**, and that promise is kept: the row
+     * still fires — and the count still reaches players through the death broadcasts —
+     * whenever anything has actually changed. What is dropped is only the repeat, and the
+     * row is still marked fired either way, so a suppressed toll never re-fires later.
+     */
+    const lastCount = await lastBroadcastCount(db, gameId);
+    if (lastCount === count) {
+      functions.logger.info('[runsheet] player-count unchanged — toll suppressed', {
+        gameId, count,
+      });
+      return;
+    }
     message = `${count} tribute${count === 1 ? '' : 's'} remain`;
     kind = 'player-count';
   }
@@ -169,6 +196,7 @@ async function getGmRecipients(db: admin.firestore.Firestore, gameId: string): P
     .map((m) => ({
       fcmToken: m.fcmToken as string,
       mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
+      stealthNotifications: (m.stealthNotifications as boolean | undefined) ?? null,
     }));
 }
 
@@ -184,7 +212,36 @@ async function getLivingPlayerRecipients(
     .map((m) => ({
       fcmToken: m.fcmToken as string,
       mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
+      stealthNotifications: (m.stealthNotifications as boolean | undefined) ?? null,
     }));
+}
+
+/**
+ * #113: the count players were last told, or null if they have never been told one.
+ *
+ * Read out of the broadcast history rather than tracked in a new field, because **the
+ * per-death toll and the scheduled toll are the same announcement** as far as a player is
+ * concerned — *"Aaron has fallen — 11 tributes remain."* is what makes a scheduled
+ * "11 tributes remain" a minute later redundant. A separate counter would only know about
+ * its own kind and would happily repeat what a death had just said.
+ *
+ * Both messages end in `N tributes remain` / `remains`, so one regex covers both. A
+ * message that doesn't match (a plain GM message) is skipped rather than treated as zero.
+ */
+async function lastBroadcastCount(
+  db: admin.firestore.Firestore,
+  gameId: string
+): Promise<number | null> {
+  const snap = await db
+    .collection('games').doc(gameId).collection('broadcasts')
+    .orderBy('createdAt', 'desc')
+    .limit(25)
+    .get();
+  for (const d of snap.docs) {
+    const m = /(\d+)\s+tributes?\s+remains?/i.exec(String(d.data().message ?? ''));
+    if (m) return Number(m[1]);
+  }
+  return null;
 }
 
 /** Count of living (non-out) players. */

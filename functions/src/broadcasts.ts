@@ -66,6 +66,7 @@ export const onBroadcastCreate = functions.firestore
         recipients = [{
           fcmToken: t,
           mutedNotifications: (m.data()?.mutedNotifications as string[] | undefined) ?? null,
+          stealthNotifications: (m.data()?.stealthNotifications as boolean | undefined) ?? null,
         }];
       }
     } else {
@@ -77,6 +78,7 @@ export const onBroadcastCreate = functions.firestore
         .map((m) => ({
           fcmToken: m.fcmToken as string,
           mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
+          stealthNotifications: (m.stealthNotifications as boolean | undefined) ?? null,
         }));
     }
 

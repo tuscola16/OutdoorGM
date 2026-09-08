@@ -56,6 +56,7 @@ export const onGameMediaWrite = functions.firestore
       .map((d) => ({
         fcmToken: d.data().fcmToken as string,
         mutedNotifications: (d.data().mutedNotifications as string[] | undefined) ?? null,
+        stealthNotifications: (d.data().stealthNotifications as boolean | undefined) ?? null,
       }));
 
     await sendClassPush(recipients, 'media', '🎬 Recap is up', message, 'broadcasts');

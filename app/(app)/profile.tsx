@@ -61,6 +61,17 @@ export default function ProfileScreen() {
     });
   }
 
+  /** #114: stealth delivery. Same optimistic-with-rollback shape as the mute toggles. */
+  const [stealth, setStealth] = useState(profile?.stealthNotifications === true);
+  function toggleStealth() {
+    const next = !stealth;
+    setStealth(next);
+    updateProfile({ stealthNotifications: next }).catch((err) => {
+      setStealth(!next);
+      Alert.alert('Could not save', friendlyError(err));
+    });
+  }
+
   const [loading, setLoading] = useState(false);
   const [deleting, setDeleting] = useState(false);
   const [saved, setSaved] = useState(false);
@@ -150,6 +161,34 @@ export default function ProfileScreen() {
           Turn off the kinds of alert you don't want. This applies to every game you're in.
           Safety alerts can't be turned off.
         </Text>
+
+        {/*
+          #114: rule 27 in one switch. It read, in full: "DO NOT KEEP YOUR PHONE ON SILENT.
+          You may miss out on important updates. Importantly, though, loud phone
+          notifications may also give away your position to nearby tributes." That is a
+          conflict the app created and the rules were left to arbitrate. Here it is a
+          setting: the alerts that matter still buzz; the chatter waits.
+        */}
+        <TouchableOpacity style={styles.muteRow} onPress={toggleStealth} activeOpacity={0.7}>
+          <Ionicons
+            name={stealth ? 'moon' : 'volume-high-outline'}
+            size={20}
+            color={stealth ? Colors.primary : Colors.textMuted}
+          />
+          <View style={{ flex: 1 }}>
+            <Text style={styles.muteLabel}>Stealth mode</Text>
+            <Text style={styles.muteHint}>
+              No sound. Safety alerts, hazards, deaths and boundary warnings vibrate;
+              everything else arrives silently.
+            </Text>
+          </View>
+          <Ionicons
+            name={stealth ? 'checkbox' : 'square-outline'}
+            size={20}
+            color={stealth ? Colors.success : Colors.textMuted}
+          />
+        </TouchableOpacity>
+
         {MUTABLE_CLASSES.map((c) => {
           const on = !muted.includes(c.key);
           return (

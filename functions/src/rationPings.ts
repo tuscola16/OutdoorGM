@@ -94,5 +94,6 @@ async function getLivingPlayerRecipients(
     .map((m) => ({
       fcmToken: m.fcmToken as string,
       mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
+      stealthNotifications: (m.stealthNotifications as boolean | undefined) ?? null,
     }));
 }

@@ -32,10 +32,14 @@ export const onUserPrefsWrite = functions.firestore
 
     const next = sanitize(after.mutedNotifications);
     const prev = sanitize(before?.mutedNotifications);
+    // #114: the stealth flag rides the same fan-out, for the same reason — the push path
+    // reads member docs and never touches profiles.
+    const nextStealth = after.stealthNotifications === true;
+    const prevStealth = before?.stealthNotifications === true;
     // Only fan out on an actual change. This trigger fires on every profile write —
     // display-name edits, FCM-token refreshes — and a collection-group query per keystroke
     // would be absurd.
-    if (same(prev, next)) return;
+    if (same(prev, next) && prevStealth === nextStealth) return;
 
     const db = admin.firestore();
     const memberships = await db.collectionGroup('members').where('userId', '==', userId).get();
@@ -43,11 +47,11 @@ export const onUserPrefsWrite = functions.firestore
 
     const batch = db.batch();
     for (const d of memberships.docs) {
-      batch.update(d.ref, { mutedNotifications: next });
+      batch.update(d.ref, { mutedNotifications: next, stealthNotifications: nextStealth });
     }
     await batch.commit();
     functions.logger.info(
-      `[prefs] fanned ${next.length} muted class(es) to ${memberships.size} membership(s) for ${userId}`
+      `[prefs] fanned prefs (${next.length} muted, stealth=${nextStealth}) to ${memberships.size} membership(s) for ${userId}`
     );
   });
 

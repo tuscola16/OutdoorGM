@@ -146,6 +146,7 @@ export const submitRedemption = functions.https.onCall(async (data, context) => 
       .map((m) => ({
         fcmToken: m.fcmToken as string,
         mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
+        stealthNotifications: (m.stealthNotifications as boolean | undefined) ?? null,
       }));
     await sendClassPush(
       recipients, 'gm-message',
@@ -280,6 +281,7 @@ export const reviewRedemption = functions.https.onCall(async (data, context) => 
             [{
               fcmToken: token,
               mutedNotifications: (member.data()?.mutedNotifications as string[] | undefined) ?? null,
+              stealthNotifications: (member.data()?.stealthNotifications as boolean | undefined) ?? null,
             }],
             'gm-message',
             status === 'valid' ? '✅ Card accepted' : '❌ Card rejected',

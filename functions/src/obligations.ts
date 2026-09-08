@@ -293,6 +293,7 @@ export const obligationSweep = functions.pubsub
           .map((m) => ({
             fcmToken: m.fcmToken as string,
             mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
+            stealthNotifications: (m.stealthNotifications as boolean | undefined) ?? null,
           }));
 
         await Promise.allSettled([

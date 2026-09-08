@@ -302,6 +302,7 @@ async function getGmRecipients(
       recipients.push({
         fcmToken: m.fcmToken as string,
         mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
+        stealthNotifications: (m.stealthNotifications as boolean | undefined) ?? null,
       });
     }
     if (m.phone) phones.push(m.phone as string);
@@ -496,6 +497,8 @@ interface CachedMember {
   /** #87: push classes this member never wants. Rides the cache, so filtering the
    *  crossing player's own event push costs no extra read. */
   mutedNotifications?: string[] | null;
+  /** #114: deliver quietly. Rides the cache alongside the mute list, same reasoning. */
+  stealthNotifications?: boolean | null;
 }
 const memberCache = new Map<string, { data: CachedMember | null; expires: number }>();
 
@@ -514,6 +517,7 @@ async function getMemberCached(gameId: string, uid: string): Promise<CachedMembe
         outOfBounds: m.outOfBounds === true,
         out: m.out === true,
         mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
+        stealthNotifications: (m.stealthNotifications as boolean | undefined) ?? null,
       }
     : null;
   memberCache.set(key, { data, expires: Date.now() + CP_CACHE_TTL_MS });
@@ -1395,6 +1399,7 @@ export const onLocationUpdate = functions
           .map((m) => ({
             fcmToken: m.fcmToken as string,
             mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
+            stealthNotifications: (m.stealthNotifications as boolean | undefined) ?? null,
           }))
       : [];
 

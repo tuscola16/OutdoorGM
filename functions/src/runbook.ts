@@ -36,6 +36,7 @@ async function getGmRecipients(db: admin.firestore.Firestore, gameId: string): P
     .map((m) => ({
       fcmToken: m.fcmToken as string,
       mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
+      stealthNotifications: (m.stealthNotifications as boolean | undefined) ?? null,
     }));
 }
 
@@ -97,6 +98,7 @@ export const fireRunbookEntry = functions.https.onCall(async (data, context) => 
   const asRecipient = (m: { data: admin.firestore.DocumentData }): PushRecipient => ({
     fcmToken: m.data.fcmToken as string | undefined,
     mutedNotifications: (m.data.mutedNotifications as string[] | undefined) ?? null,
+    stealthNotifications: (m.data.stealthNotifications as boolean | undefined) ?? null,
   });
 
   // Resolve recipients: explicit targets, else every living player.

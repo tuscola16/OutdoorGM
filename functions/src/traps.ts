@@ -219,6 +219,7 @@ export const armPlayerTrap = functions.https.onCall(async (data, context) => {
         .map((m) => ({
           fcmToken: m.fcmToken as string,
           mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
+          stealthNotifications: (m.stealthNotifications as boolean | undefined) ?? null,
         }));
       // #87: classed as a GM message — a GM running a game without trap kits never sees one
       // of these anyway, and one who does can mute the class with the rest of the chatter.

@@ -88,6 +88,25 @@ export function sanitizeMutedNotifications(classes: NotificationClass[]): Notifi
   return classes.filter((c) => !UNMUTABLE_NOTIFICATIONS.includes(c));
 }
 
+/**
+ * ROADMAP #114: which classes still deserve to reach through a silenced phone.
+ *
+ * Rule 27, in full: *"DO NOT KEEP YOUR PHONE ON SILENT. You may miss out on important
+ * updates. Importantly, though, loud phone notifications may also give away your position
+ * to nearby tributes."* The rules were arbitrating a conflict the app created — miss
+ * information, or be found — and the resolution belongs in the app, not in a rule nobody
+ * can obey both halves of.
+ *
+ * In stealth mode these buzz (vibrate, no sound); everything else lands silently in the
+ * shade. The line is drawn at **"would you want to be interrupted mid-hide for this?"** —
+ * a safety alert, a hazard that just hit you, a death, and leaving the play area. The
+ * chatter that gave players away — the "N remain" toll, arrivals, boons, run-sheet rows —
+ * is exactly what goes quiet.
+ */
+export const STEALTH_CRITICAL_NOTIFICATIONS: readonly NotificationClass[] = [
+  'sos', 'hazard', 'death', 'boundary',
+];
+
 export interface UserProfile {
   id: string;
   email: string;
@@ -95,6 +114,15 @@ export interface UserProfile {
   fcmToken?: string;
   /** ROADMAP #87: push classes this user never wants, in any game. See the type. */
   mutedNotifications?: NotificationClass[];
+  /**
+   * ROADMAP #114: deliver quietly — vibrate for the critical classes
+   * (`STEALTH_CRITICAL_NOTIFICATIONS`), silent for everything else.
+   *
+   * A stealth-game mechanic, not a settings-screen nicety: rule 27 told players not to
+   * silence their phone *and* warned that a loud one gives away their position, which is a
+   * conflict the rules were arbitrating on the app's behalf.
+   */
+  stealthNotifications?: boolean;
   createdAt: FsTimestamp;
 }
 
@@ -926,6 +954,13 @@ export interface GameMember {
    * > no reads, and only a notification that was going to be sent pays for the check.
    */
   mutedNotifications?: NotificationClass[];
+  /**
+   * ROADMAP #114: denormalized copy of `UserProfile.stealthNotifications`, fanned out by the
+   * same `onUserPrefsWrite` trigger and for the same reason — the push path reads member
+   * docs, never profiles. Absent on a member who has never set it, which reads as "loud",
+   * the pre-#114 behaviour.
+   */
+  stealthNotifications?: boolean;
   /** Player marked themselves out of the game (phase: play). */
   out?: boolean;
   outAt?: FsTimestamp | null;
