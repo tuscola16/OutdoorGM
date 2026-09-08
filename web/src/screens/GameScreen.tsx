@@ -27,6 +27,7 @@ import { CheckpointImportModal } from '@/components/CheckpointImportModal';
 import { DistrictsModal } from '@/components/DistrictsModal';
 import { RedemptionsModal } from '@/components/RedemptionsModal';
 import { RulebookModal } from '@/components/RulebookModal';
+import { SummaryModal } from '@/components/SummaryModal';
 import { ItemsModal } from '@/components/ItemsModal';
 import { checkCard } from '@/services/itemsCsv';
 import { normalizeYoutubeUrl, normalizePhotosUrl } from '@shared/common/mediaLinks';
@@ -75,6 +76,7 @@ export function GameScreen() {
   const [showConfig, setShowConfig] = useState(false);
   const [showRations, setShowRations] = useState(false);
   const [showRedemptions, setShowRedemptions] = useState(false); // #106
+  const [showSummary, setShowSummary] = useState(false); // #112
   // #41 end-game: tap-to-place rally flow + the live rally point (from the marker doc).
   const [placingRally, setPlacingRally] = useState(false);
   const [rallyDraft, setRallyDraft] = useState<{ latitude: number; longitude: number } | null>(null);
@@ -418,10 +420,18 @@ export function GameScreen() {
             onDelete={confirmDelete}
             onDone={() => navigate('/games')}
             onViewMap={() => setResultsMap(true)}
+            onViewReport={() => setShowSummary(true)}
           />
         )}
       </div>
 
+      {showSummary && (
+        <SummaryModal
+          gameId={gameId!}
+          gameName={game?.name ?? 'game'}
+          onClose={() => setShowSummary(false)}
+        />
+      )}
       {showCodes && (
         <CodesModal
           playerCode={game?.playerCode ?? ''}
@@ -1852,7 +1862,7 @@ function ResultsMapView({
 }
 
 function ResultsView({
-  totalDuration, players, winnerId, startedAtMs, endedAtMs, media, gameId, gmUid, busy, onArchive, onDelete, onDone, onViewMap,
+  totalDuration, players, winnerId, startedAtMs, endedAtMs, media, gameId, gmUid, busy, onArchive, onDelete, onDone, onViewMap, onViewReport,
 }: {
   totalDuration: number | null;
   players: GameMember[];
@@ -1869,6 +1879,8 @@ function ResultsView({
   onDelete: () => void;
   onDone: () => void;
   onViewMap: () => void;
+  /** #112: the after-action report — the zeros a results screen can't show. */
+  onViewReport: () => void;
 }) {
   const alive = players.filter((p) => !p.out);
   // Prefer the stamped winner; fall back to "the only one still standing" for games that
@@ -1917,6 +1929,12 @@ function ResultsView({
       </div>
       <div style={{ display: 'flex', gap: 12, marginTop: 24 }}>
         <button className="btn" style={{ flex: 1 }} onClick={onViewMap}>🗺 Open the arena map</button>
+        {/*
+          #112: what the standings can't tell you — the entry that never fired, the site
+          nobody reached, the run-sheet row that came and went. Day 1 lost voucher sites
+          3–5, the second drop and the whole end-game, and none of it was visible anywhere.
+        */}
+        <button className="btn" style={{ flex: 1 }} onClick={onViewReport}>📋 After-action report</button>
       </div>
       <div style={{ display: 'flex', gap: 12, marginTop: 12 }}>
         <button className="btn btn--ghost" style={{ flex: 1 }} onClick={onDone}>Back to Games</button>

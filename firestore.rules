@@ -343,6 +343,16 @@ service cloud.firestore {
         allow delete: if isGameGM(gameId);
       }
 
+      // The after-action report (#112) — one server-written doc per game, rolled up
+      // before the end-of-game purge. GM-only: it carries every player's survival time,
+      // ration compliance and arrival count side by side, which is a debrief for the
+      // people who ran the game rather than a scoreboard for the people who played it
+      // (#88's roster is the players' view, and it is deliberately thinner).
+      match /summary/{docId} {
+        allow read: if isGameGM(gameId);
+        allow write: if false;
+      }
+
       // The numbered rulebook (#111). Every member reads it — that is the entire point,
       // since Day 1's 38 rules lived in a spreadsheet and `game.rules` was the empty
       // string — and only a GM writes it. Nothing here is secret: these are the rules the

@@ -1,6 +1,7 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { projectMarker, type CheckpointDoc } from './markers';
+import { writeGameSummary } from './summary';
 
 /**
  * Entering the `cleanup` phase (ROADMAP #84) — the state between "victor declared" and
@@ -89,7 +90,23 @@ export const onGameCleanupStart = functions.firestore
       functions.logger.error(`[cleanup] marker projection failed for ${gameId}`, e);
     }
 
-    // --- 3. The ration photos have done their job ----------------------------------
+    /**
+     * --- 3. The after-action report (#112), before anything is deleted ---------------
+     *
+     * Ordering is the whole design. #100's retention fix spares `arrivals` and the trip
+     * latches only when `config.locationTrail` is on, and Day 1 ran with it off — which is
+     * exactly the game whose numbers are hardest to reconstruct afterwards. A few kilobytes
+     * written here survive whatever the purge takes.
+     *
+     * Swallowed on failure: a report is a nice-to-have and the recovery phase is not.
+     */
+    try {
+      await writeGameSummary(db, gameId, change.after.data() ?? {});
+    } catch (err) {
+      functions.logger.error(`[cleanup] after-action report failed for ${gameId}`, err);
+    }
+
+    // --- 4. The ration photos have done their job ----------------------------------
     // Moved here from the close transition: a meal photo proves a player ate during play,
     // and there is nothing left to verify once a victor has been declared. Locations and
     // arrivals deliberately do NOT move — cleanup needs them.

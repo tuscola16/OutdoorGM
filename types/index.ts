@@ -1593,3 +1593,61 @@ export interface ScheduledEvent {
   firedAt?: FsTimestamp | null;
   createdAt: FsTimestamp;
 }
+
+/**
+ * The after-action report (ROADMAP #112).
+ *
+ * Path: `games/{gameId}/summary/report`. Server-written on the `cleanup` transition — or on
+ * close, for a game that never passed through cleanup — and always **before** the purge, so
+ * a game that ran with `locationTrail` off still leaves a record. That is what Day 1 was.
+ *
+ * **The rows that earn it are the zeros.** On Day 1 voucher sites 3–5 never opened, the
+ * second gear drop never fired, four of six ration windows never happened, and two of six
+ * player-count broadcasts went out — none of which is visible anywhere today, because a
+ * feed only shows you what *did* happen.
+ */
+export interface GameSummary {
+  plannedMinutes: number;
+  /** How long it actually ran. Day 1: 87 against a planned 210. */
+  actualMinutes: number | null;
+  startedAt: FsTimestamp | null;
+  endedAt: FsTimestamp | null;
+  players: {
+    playerId: string;
+    name: string;
+    outAt: FsTimestamp | null;
+    survivedMinutes: number | null;
+    rationsSubmitted: number;
+    /** Windows they were alive for and did not eat in — not windows nobody ate in. */
+    rationsMissed: number;
+    arrivals: number;
+    killedBy?: string | null;
+    killedByName?: string | null;
+  }[];
+  /** The death curve. Day 1: nothing for 46 minutes, then eleven in 41. */
+  deathsByWindow: { windowIndex: number; deaths: number }[];
+  checkpoints: {
+    checkpointId: string;
+    name: string;
+    arrivals: number;
+    firstArrivalAt?: FsTimestamp | null;
+  }[];
+  /** Sorted zeros-first: an entry that never fired is the interesting row. */
+  entries: {
+    entryId: string;
+    name: string;
+    trigger: string;
+    fires: number;
+    firstFiredAt?: FsTimestamp | null;
+  }[];
+  /** Planned versus actual, per run-sheet row. */
+  runSheet: {
+    eventId: string;
+    type: string;
+    offsetMinutes: number | null;
+    firedAt?: FsTimestamp | null;
+    /** Minutes late. Day 1's first gear drop: twenty. */
+    lateMinutes?: number | null;
+  }[];
+  generatedAt: FsTimestamp;
+}

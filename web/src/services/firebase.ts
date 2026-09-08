@@ -53,6 +53,8 @@ export const Collections = {
   REDEMPTIONS: 'redemptions',
   /** #111: the numbered rulebook. All members read; GM writes. */
   RULES: 'rules',
+  /** #112: the after-action report — one doc, `summary/report`. GM-readable. */
+  SUMMARY: 'summary',
   ITEMS: 'items',
   ENTRY_TRIPS: 'entryTrips',
 } as const;

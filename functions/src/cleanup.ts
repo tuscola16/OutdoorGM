@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { writeGameSummary } from './summary';
 
 /**
  * Clean up a game's transient, location-bearing data when it CLOSES — on the
@@ -125,6 +126,25 @@ export const cleanupRationPhotosOnGameEnd = functions.firestore
         `[cleanupOnGameEnd] game ${gameId} kept arrivals/checkpointTrips/entryTrips for analysis ` +
         '(config.locationTrail is on) — delete them once the run is read'
       );
+    }
+
+    /**
+     * #112: the after-action report, for a game that never passed through `cleanup`.
+     *
+     * The report is normally written on the victory transition (#84), ahead of everything
+     * that deletes. But a GM may close a game straight from `play` — that path is
+     * deliberately still supported, and it is the path Day 1 would have taken — so this
+     * catches it, and must run **before** the purge below for the same reason.
+     *
+     * Skipped when a report already exists: the cleanup-phase one was written while the
+     * arrivals were all still there, and re-generating now, after a close, could only
+     * produce a thinner one.
+     */
+    try {
+      const existing = await gameRef.collection('summary').doc('report').get();
+      if (!existing.exists) await writeGameSummary(db, gameId, after ?? {});
+    } catch (err) {
+      functions.logger.error(`[cleanupOnGameEnd] after-action report failed for ${gameId}`, err);
     }
 
     // All best-effort and independent — run in parallel. `force` on deleteFiles keeps
