@@ -329,6 +329,15 @@ service cloud.firestore {
         allow delete: if isGameGM(gameId);
       }
 
+      // The numbered rulebook (#111). Every member reads it — that is the entire point,
+      // since Day 1's 38 rules lived in a spreadsheet and `game.rules` was the empty
+      // string — and only a GM writes it. Nothing here is secret: these are the rules the
+      // GM briefed aloud, twice.
+      match /rules/{ruleId} {
+        allow read: if isGameMember(gameId);
+        allow write: if isGameGM(gameId);
+      }
+
       // Card redemptions (#106) — the same shape as `rations` above, and for the same
       // reasons. Creates are closed to clients: `submitRedemption` does the registry
       // lookup and the already-spent check with the admin SDK, where a player can't

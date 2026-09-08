@@ -26,6 +26,7 @@ import { downloadCsv } from '@/services/csv';
 import { CheckpointImportModal } from '@/components/CheckpointImportModal';
 import { DistrictsModal } from '@/components/DistrictsModal';
 import { RedemptionsModal } from '@/components/RedemptionsModal';
+import { RulebookModal } from '@/components/RulebookModal';
 import { ItemsModal } from '@/components/ItemsModal';
 import { checkCard } from '@/services/itemsCsv';
 import { normalizeYoutubeUrl, normalizePhotosUrl } from '@shared/common/mediaLinks';
@@ -500,6 +501,7 @@ function SetupView({
   const { game, checkpoints, runbookEntries, members, items } = useGame();
   // #105: the numbered-card registry lives with the rest of the pre-game authoring.
   const [showItems, setShowItems] = useState(false);
+  const [showRulebook, setShowRulebook] = useState(false); // #111
   const { user } = useAuth();
   const navigate = useNavigate();
   // #42 arena overlay authoring.
@@ -846,8 +848,19 @@ function SetupView({
           <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
             {game?.rules?.trim() ? 'Rules written ✓' : 'None yet — optional'}
           </span>
-          <button className="btn btn--ghost" onClick={() => setShowRules(true)}>Edit rules</button>
+          <button className="btn btn--ghost" onClick={() => setShowRules(true)}>Edit briefing text</button>
+          {/*
+            #111: the numbered set, separate from the free-text briefing above. Day 1's 38
+            rules never left the workbook because this field was the only place to put them
+            and it is shown once, in the tutorial. The rulebook is readable mid-game.
+          */}
+          <button className="btn btn--ghost" onClick={() => setShowRulebook(true)}>
+            Numbered rulebook
+          </button>
         </div>
+        {showRulebook && (
+          <RulebookModal gameId={gameId} members={members} onClose={() => setShowRulebook(false)} />
+        )}
 
         {/*
           #105: the numbered-card registry. Four tabs of the planning workbook carry this

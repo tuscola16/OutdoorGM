@@ -961,6 +961,13 @@ export interface GameMember {
    * the pre-#114 behaviour.
    */
   stealthNotifications?: boolean;
+  /**
+   * ROADMAP #111: when this player scrolled to the end of the rulebook in the lobby.
+   *
+   * Not a contract — it records that the set was put in front of them, which is what the
+   * GM briefing was doing twice over. Shown in the #88 roster so a GM can see who has not.
+   */
+  rulesAckAt?: FsTimestamp | null;
   /** Player marked themselves out of the game (phase: play). */
   out?: boolean;
   outAt?: FsTimestamp | null;
@@ -1067,6 +1074,12 @@ export interface RosterEntry {
    * active SOS distinctly so a response starts without hunting for the row.
    */
   sos?: boolean;
+  /**
+   * ROADMAP #111: has this player read to the end of the rulebook? A boolean, not the
+   * stamp — the roster is player-readable, and *when* someone read the rules is nobody
+   * else's business.
+   */
+  rulesRead?: boolean;
   /**
    * Present only in the post-game/cleanup projection, where dead players are listed again.
    * During play the row's *absence* is what says "out", so this is never `true` then.
@@ -1425,6 +1438,40 @@ export interface GameItem {
   /** The #106 redemption that spent it, when there was one. */
   redemptionId?: string | null;
   createdAt?: FsTimestamp;
+}
+
+/**
+ * One numbered rule (ROADMAP #111).
+ *
+ * **`game.rules` in the Day 1 record is the empty string.** All 38 rules — seven sections,
+ * briefed at an evening meeting, repeated in a morning-of tab, and closed with *"PLEASE
+ * RE-READ THE ENTIRE RULE SET before we play tomorrow"* — stayed in the workbook. The app
+ * has a free-text rules field, shown once in the tutorial and unreachable afterwards, so it
+ * went unused.
+ *
+ * Path: `games/{gameId}/rules/{ruleId}`. All members read; the GM writes. `Game.rules`
+ * survives as the legacy field, so a game authored before this renders exactly as it did.
+ *
+ * Worth recording while writing rules down: several of Day 1's exist *only* because the app
+ * could not enforce something — rule 29's "keep all other apps closed" is #77/#82, rule 21's
+ * duplicate death report is #115. Those are the backlog in disguise.
+ */
+export interface GameRule {
+  id: string;
+  /**
+   * The workbook's own numbering ("6.0"), preserved rather than regenerated — players cite
+   * these aloud during a game, and renumbering them would break every conversation that
+   * refers to "rule 23".
+   */
+  number: string;
+  /**
+   * GENERAL / FOOD / COMBAT / COMMUNICATION / SAFETY / SPONSORSHIP / ARENA on Day 1.
+   * A free-form string, not an enum: the next game's format will not have the same seven.
+   */
+  section: string;
+  text: string;
+  /** Display order within the whole set. */
+  order: number;
 }
 
 export type RedemptionStatus = 'pending' | 'valid' | 'rejected';

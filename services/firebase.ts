@@ -75,5 +75,7 @@ export const Collections = {
   OBLIGATIONS: 'obligations',
   /** #106: card redemptions — created only by the submitRedemption callable. */
   REDEMPTIONS: 'redemptions',
+  /** #111: the numbered rulebook. All members read; GM writes. */
+  RULES: 'rules',
   ENTRY_TRIPS: 'entryTrips',
 } as const;

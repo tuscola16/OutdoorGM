@@ -15,6 +15,7 @@ import { AlertOverlay } from '@/components/AlertOverlay';
 import { LobbyPermissions } from '@/components/LobbyPermissions';
 import { RationPanel } from '@/components/RationPanel';
 import { ObligationCard } from '@/components/ObligationCard';
+import { RulebookSheet } from '@/components/RulebookSheet';
 import { PostGameMedia } from '@/components/PostGameMedia';
 import { PlayerRoster } from '@/components/PlayerRoster';
 import { TrapKitPanel } from '@/components/TrapKitPanel';
@@ -93,6 +94,8 @@ export default function PlayerGameScreen() {
   const [error, setError] = useState('');
   const [permissionDenied, setPermissionDenied] = useState(false);
   const [showTutorial, setShowTutorial] = useState(false);
+  // #111: the numbered rulebook, openable at any time during the game.
+  const [showRulebook, setShowRulebook] = useState(false);
   // Play screen has two views — a full-screen Map and a Stats view — because the
   // map was unusably small when crammed in with everything else (#20).
   const [playTab, setPlayTab] = useState<'map' | 'stats'>('map');
@@ -1184,6 +1187,20 @@ export default function PlayerGameScreen() {
                 </>
               )}
 
+              {/* #111: the rules, at any point in the game rather than once in the
+                  tutorial. Rule 26 promised players an update every 30 minutes and the
+                  briefing was given twice — both are compensating for a rulebook nobody
+                  could re-open. */}
+              <TouchableOpacity
+                style={styles.rulesButton}
+                onPress={() => setShowRulebook(true)}
+                activeOpacity={0.7}
+              >
+                <Ionicons name="book-outline" size={18} color={Colors.textSecondary} />
+                <Text style={styles.rulesButtonText}>Rules</Text>
+                <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
+              </TouchableOpacity>
+
               {/* #97: a trap kit is a physical card found in the field. Arming lives on
                   the Stats tab rather than over the map, because it is a deliberate act
                   performed standing still, not something to fumble mid-walk. */}
@@ -1298,6 +1315,20 @@ export default function PlayerGameScreen() {
             it sits over everything, including the alert overlay. */}
         {gameId && <DiedOverlay gameId={gameId} out={out} />}
         <Tutorial visible={showTutorial} onDone={dismissTutorial} rules={rules} spectatorMap={config.spectatorMapEnabled === true} />
+        {/*
+          #111: the numbered rulebook, reachable at any point in the game rather than once
+          in the tutorial. Day 1's 38 rules were briefed twice and still lived only in a
+          spreadsheet; a player who can look one up mid-game doesn't need to have memorised
+          it.
+        */}
+        {gameId && (
+          <RulebookSheet
+            gameId={gameId}
+            userId={user?.uid}
+            visible={showRulebook}
+            onClose={() => setShowRulebook(false)}
+          />
+        )}
       </SafeAreaView>
     </BroadcastsProvider>
   );
@@ -1412,6 +1443,17 @@ const styles = StyleSheet.create({
   dropNameDone: { textDecorationLine: 'line-through', color: Colors.textSecondary },
   dropBy: { color: Colors.textMuted, fontSize: 12, marginTop: 2 },
 
+  rulesButton: {
+    flexDirection: 'row',
+    alignItems: 'center',
+    gap: 10,
+    backgroundColor: Colors.surface,
+    borderColor: Colors.border,
+    borderWidth: 1,
+    borderRadius: 12,
+    padding: 14,
+  },
+  rulesButtonText: { flex: 1, color: Colors.text, fontWeight: '600', fontSize: 15 },
   statusCard: {
     flexDirection: 'row', alignItems: 'center', gap: 12, marginHorizontal: 16, marginBottom: 12,
     backgroundColor: Colors.surface, borderRadius: 12, padding: 16, borderWidth: 1, borderColor: Colors.border,

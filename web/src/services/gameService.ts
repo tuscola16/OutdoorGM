@@ -38,6 +38,7 @@ import {
   type ScheduledEvent,
   type ScheduledActionType,
   type GameItem,
+  type GameRule,
 } from '@shared/types';
 
 /** Ration eat-window math (Rules 6–9). Ported from the mobile gameService: given
@@ -1059,6 +1060,48 @@ export async function removePlayer(gameId: string, userId: string): Promise<void
   const batch = writeBatch(db);
   batch.delete(doc(db, Collections.GAMES, gameId, Collections.MEMBERS, userId));
   batch.delete(doc(db, Collections.GAMES, gameId, Collections.LOCATIONS, userId));
+  await batch.commit();
+}
+
+// --- The rulebook (#111) ---
+
+/**
+ * Replace the rulebook with an imported set (ROADMAP #111).
+ *
+ * A **full replace**, unlike every other importer here: rules are read as a numbered set,
+ * and a stale rule left behind from a previous import is worse than a missing one — a
+ * player reading "rule 14: no fires" that the GM deleted last night will act on it. The
+ * sheet is the rulebook, so the import makes the rulebook match the sheet.
+ *
+ * Ids are derived from the rule's own number, so an edited rule updates in place and keeps
+ * its identity across imports.
+ */
+export async function importRules(
+  gameId: string,
+  prepared: { docId: string; rule: Omit<GameRule, 'id'> }[]
+): Promise<number> {
+  const col = collection(db, Collections.GAMES, gameId, Collections.RULES);
+  const keep = new Set(prepared.map((p) => p.docId));
+  const existing = await getDocs(col);
+
+  for (let i = 0; i < prepared.length; i += IMPORT_CHUNK) {
+    const batch = writeBatch(db);
+    for (const p of prepared.slice(i, i + IMPORT_CHUNK)) batch.set(doc(col, p.docId), p.rule);
+    // Piggyback the deletions on the first chunk's batch — a rulebook is tens of rows.
+    if (i === 0) {
+      for (const d of existing.docs) if (!keep.has(d.id)) batch.delete(d.ref);
+    }
+    await batch.commit();
+  }
+  return prepared.length;
+}
+
+/** Remove every rule — the GM starting the set over. */
+export async function clearRules(gameId: string): Promise<void> {
+  const existing = await getDocs(collection(db, Collections.GAMES, gameId, Collections.RULES));
+  if (existing.empty) return;
+  const batch = writeBatch(db);
+  for (const d of existing.docs) batch.delete(d.ref);
   await batch.commit();
 }
 

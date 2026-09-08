@@ -247,9 +247,10 @@ export const cloneGame = functions.https.onCall(async (data, context) => {
   const name = cleanName(data?.name) || `${cleanName(src.name) || 'Game'} (copy)`;
 
   // Read the source's setup sub-collections.
-  const [cpSnap, runbookSnap] = await Promise.all([
+  const [cpSnap, runbookSnap, rulesSnap] = await Promise.all([
     srcRef.collection('checkpoints').get(),
     srcRef.collection('runbook').get(),
+    srcRef.collection('rules').get(),
   ]);
 
   const { playerCode, gmCode } = await generateUniqueCodes(db);
@@ -313,6 +314,19 @@ export const cloneGame = functions.https.onCall(async (data, context) => {
       data.targeted = true;
     }
     batch.set(newRef.collection('runbook').doc(), data);
+  }
+
+  /**
+   * #111: the rulebook carries forward verbatim.
+   *
+   * This is what makes *"update the rules with lessons learned"* — an actual row in the
+   * workbook's to-do tab — a diff rather than a retype of 38 numbered rules. Nothing here
+   * is runtime state, so unlike checkpoints and entries there is nothing to strip; the
+   * numbers in particular are preserved, because players cite them aloud and renumbering
+   * would break every conversation that refers to "rule 23".
+   */
+  for (const d of rulesSnap.docs) {
+    batch.set(newRef.collection('rules').doc(d.id), d.data());
   }
 
   await batch.commit();

@@ -28,6 +28,8 @@ interface MemberLike {
   outAt?: admin.firestore.Timestamp | null;
   cause?: string;
   sos?: boolean;
+  /** #111: when they scrolled to the end of the rulebook. */
+  rulesAckAt?: admin.firestore.Timestamp | null;
   /** #91: ever held the player role. Never cleared once set. */
   everPlayer?: boolean;
   /** #91: the frozen run, written when they stop being a player. */
@@ -168,6 +170,10 @@ export async function projectRoster(
       userId: uid,
       displayName: m.displayName ?? 'Player',
       sos: m.sos === true,
+      // #111: so the GM's roster can show who has not read the rules. A boolean, not the
+      // stamp — the roster is player-readable and 'when Aaron read the rules' is nobody
+      // else's business.
+      rulesRead: m.rulesAckAt != null,
       updatedAt: admin.firestore.FieldValue.serverTimestamp(),
     };
     if (listEveryone) {
