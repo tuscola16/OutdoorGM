@@ -3,7 +3,7 @@ import { View, Text, StyleSheet, TouchableOpacity, Alert, Modal, TextInput, Plat
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/colors';
 import {
-  updateMemberRole, removePlayer, eliminatePlayer, revivePlayer, clearSos, ackSos, setMemberDistrict,
+  updateMemberRole, removePlayer, eliminatePlayer, revivePlayer, clearSos, ackSos, setMemberDistrict, setSpectator,
 } from '@/services/gameService';
 import { friendlyError } from '@/services/errorUtils';
 import type { GameMember, GamePhase } from '@/types';
@@ -194,6 +194,37 @@ export function PlayerActionSheet({
     );
   }
 
+  /**
+   * #102: hand a dead player the spectator map now, or take it back.
+   *
+   * Granting is unconfirmed — it is generous and reversible, and a confirmation on every
+   * one of twelve deaths is exactly the friction that made "promote to GM" the path of
+   * least resistance. Revoking *is* confirmed, because it takes something away from
+   * someone who is already out.
+   */
+  function handleSpectator(member: GameMember) {
+    const turningOff = member.spectator === true;
+    const run = async () => {
+      try {
+        await setSpectator(gameId, member.userId, !turningOff);
+      } catch (err) {
+        Alert.alert('Error', friendlyError(err));
+      }
+    };
+    if (!turningOff) {
+      void run();
+      return;
+    }
+    Alert.alert(
+      `Stop ${member.displayName} spectating?`,
+      'They lose the live map. If their countdown has already elapsed, they keep it anyway.',
+      [
+        { text: 'Cancel', style: 'cancel' },
+        { text: 'Stop', style: 'destructive', onPress: () => void run() },
+      ]
+    );
+  }
+
   async function handleAckSos(member: GameMember) {
     try {
       await ackSos(gameId, member.userId);
@@ -280,6 +311,24 @@ export function PlayerActionSheet({
                     label={mIsGM ? 'Demote to player' : 'Promote to Game Master'}
                     onPress={() => runAction(() => handleRoleToggle(m))}
                   />
+
+                  {/*
+                    #102: let a dead player watch the map now, without the countdown — the
+                    control that "promote to GM" was standing in for on Day 1, when nine of
+                    twelve tributes got promoted minutes after dying purely so they could
+                    see the arena. This grants sight and nothing else; the runbook, the
+                    elimination controls and undelayed positions all stay GM-only.
+                  */}
+                  {!mIsGM && mIsOut && (
+                    <MenuRow
+                      icon={m.spectator ? 'eye-off-outline' : 'eye-outline'}
+                      color={Colors.textSecondary}
+                      label={m.spectator
+                        ? 'Stop them spectating'
+                        : 'Let them spectate now — skip the countdown'}
+                      onPress={() => runAction(() => handleSpectator(m))}
+                    />
+                  )}
 
                   {/* Revive a dead player (#21): reverse an accidental kill. */}
                   {!mIsGM && mIsOut && (

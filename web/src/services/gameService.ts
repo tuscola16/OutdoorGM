@@ -1035,6 +1035,26 @@ export async function updateMemberRole(
   await updateDoc(doc(db, Collections.GAMES, gameId, Collections.MEMBERS, userId), { role });
 }
 
+/**
+ * #102: grant or revoke a dead player's spectator map **now**, skipping the countdown.
+ *
+ * The control that promotion-to-GM was standing in for. Nine of Day 1's twelve tributes
+ * were promoted minutes after they died, purely so they could watch the map — which also
+ * handed them elimination, `fireRunbookEntry`, undelayed positions and the entire runbook.
+ * This grants sight and nothing else, and leaves them counted as the player they are.
+ *
+ * GM-only: `firestore.rules` pins `spectator` on a self-write exactly like `role`.
+ */
+export async function setSpectator(
+  gameId: string,
+  userId: string,
+  on: boolean
+): Promise<void> {
+  await updateDoc(doc(db, Collections.GAMES, gameId, Collections.MEMBERS, userId), {
+    spectator: on ? true : deleteField(),
+  });
+}
+
 export async function removePlayer(gameId: string, userId: string): Promise<void> {
   const batch = writeBatch(db);
   batch.delete(doc(db, Collections.GAMES, gameId, Collections.MEMBERS, userId));

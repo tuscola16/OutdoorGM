@@ -54,9 +54,17 @@ service cloud.firestore {
         && g.get('config', {}).get('spectatorMapEnabled', false) == true
         && (phase == 'play' || phase == 'endgame' || phase == 'cleanup')
         && m.get('out', false) == true
-        && m.get('outAt', null) != null
-        && request.time > m.outAt + duration.value(
-             g.get('config', {}).get('spectatorDelayMinutes', 2), 'm');
+        // #102: the countdown, OR a GM shortcutting it. Day 1 shows why the shortcut is
+        // needed: nine of twelve tributes were **promoted to GM** minutes after they died,
+        // purely so they could watch the map — handing them elimination, fireRunbookEntry,
+        // undelayed positions and the entire runbook along with it. A GM who wants to be
+        // generous had exactly one control and it was much too coarse. `spectator` is that
+        // grant, and nothing else; it is pinned in the member rules below exactly like
+        // `role`, so a player can never set their own.
+        && (m.get('spectator', false) == true
+            || (m.get('outAt', null) != null
+                && request.time > m.outAt + duration.value(
+                     g.get('config', {}).get('spectatorDelayMinutes', 2), 'm')));
     }
 
     // Users can read/write their own profile only.
@@ -202,6 +210,10 @@ service cloud.firestore {
               && request.resource.data.role == resource.data.role
               && request.resource.data.userId == resource.data.userId
               && request.resource.data.get('district', null) == resource.data.get('district', null)
+              // #102: a spectator grant is the GM's to give, exactly like `role`. A player
+              // who could set it would skip the delay their own death started, which is
+              // the whole reason that delay exists.
+              && request.resource.data.get('spectator', null) == resource.data.get('spectator', null)
               && (request.resource.data.get('sosAckAt', null) == resource.data.get('sosAckAt', null)
                   || request.resource.data.get('sosAckAt', null) == null)
               && (request.resource.data.get('outAt', null) == resource.data.get('outAt', null)

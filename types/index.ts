@@ -970,6 +970,19 @@ export interface GameMember {
    */
   everPlayer?: boolean;
   /**
+   * ROADMAP #102: a GM has granted this dead player the spectator map **now**, without
+   * waiting out `spectatorDelayMinutes`.
+   *
+   * It exists because promotion to GM was the nearest available thing and nine of Day 1's
+   * twelve tributes got it — every one of those member docs written minutes *after* that
+   * player died. Promotion hands over elimination, `fireRunbookEntry`, undelayed positions
+   * and the entire runbook; this hands over sight and nothing else.
+   *
+   * Distinct from `role`, and pinned in `firestore.rules` exactly like it: a player who
+   * could set their own would skip the delay their own death started.
+   */
+  spectator?: boolean;
+  /**
    * ROADMAP #91: the run, frozen when they stop being a player — eliminated, tapped out,
    * or promoted. Server-written. `durationMs` is measured from the game's `startedAt`, so
    * it is comparable across everyone in the standings.

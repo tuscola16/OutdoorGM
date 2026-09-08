@@ -15,7 +15,7 @@ import {
   openLobby, reopenSetup, startGame, endGame, startCleanup, reopenPlay, startEndgame, ENDGAME_RALLY_ID, updateGameConfig, gameConfig,
   addCheckpoint, updateCheckpoint, deleteCheckpoint,
   updateMemberRole, removePlayer, eliminatePlayer, revivePlayer, clearSos, ackSos, sendBroadcast,
-  deleteGame, setGameArchived, reviewRation, rationInterval, setMemberDistrict,
+  deleteGame, setGameArchived, reviewRation, rationInterval, setMemberDistrict, setSpectator,
   revealCheckpointNow, setRevealSchedule, parseEventDate, formatEventDate,
   sendGmMessage, subscribeGmMessages, deleteScheduledEvent,
   uploadArenaOverlay, setMapOverlay, setGameMedia, resetPracticeGame, importCheckpoints,
@@ -2126,6 +2126,21 @@ function PlayersModal({
     try { await revivePlayer(gameId, m.userId); }
     catch (err) { window.alert(friendlyError(err)); }
   }
+  /**
+   * #102: grant or revoke the spectator map without promoting anyone.
+   *
+   * Granting is unconfirmed — it is generous, reversible, and a confirmation on each of
+   * twelve deaths is the friction that made "promote to GM" the easier path. Revoking is
+   * confirmed, because it takes something back from someone already out of the game.
+   */
+  async function toggleSpectator(m: GameMember) {
+    const off = m.spectator === true;
+    if (off && !window.confirm(
+      `Stop ${m.displayName} spectating? They lose the live map — unless their countdown has already elapsed, in which case they keep it.`
+    )) return;
+    try { await setSpectator(gameId, m.userId, !off); }
+    catch (err) { window.alert(friendlyError(err)); }
+  }
   async function acknowledgeSos(m: GameMember) {
     try { await ackSos(gameId, m.userId); }
     catch (err) { window.alert(friendlyError(err)); }
@@ -2233,6 +2248,23 @@ function PlayersModal({
                   <span style={{ fontWeight: 700, textDecoration: isOut ? 'line-through' : undefined, color: isOut ? 'var(--text-secondary)' : undefined }}>
                     {m.userId === winnerId ? '🏆 ' : ''}{m.displayName}
                   </span>
+                  {/*
+                    #102: a spectator reads as the player they are, not as a GM. That is
+                    the second half of the item — before this, a promoted player showed up
+                    in the GM tab and the "who is actually playing" glance stopped being
+                    true, which is exactly what happened to nine of Day 1's twelve.
+                  */}
+                  {!isGM && m.spectator && (
+                    <span
+                      title="Watching the live map — granted by a GM, no console access"
+                      style={{
+                        fontSize: 11, fontWeight: 700, padding: '2px 7px', borderRadius: 6,
+                        border: '1px solid var(--border)', color: 'var(--text-secondary)',
+                      }}
+                    >
+                      👁 Spectating
+                    </span>
+                  )}
                   {!isGM && (
                     <button
                       onClick={() => setDistrict(m)}
@@ -2305,6 +2337,21 @@ function PlayersModal({
               )}
               {!isGM && !isOut && (
                 <button className="btn btn--danger" style={{ padding: '6px 10px', fontSize: 13 }} onClick={() => eliminate(m)}>Eliminate</button>
+              )}
+              {/*
+                #102: sight without the console. Day 1 promoted nine of twelve tributes to
+                GM minutes after they died, purely so they could watch the map — which also
+                handed over elimination, fireRunbookEntry, undelayed positions and the whole
+                runbook. This is the control they were reaching for.
+              */}
+              {!isGM && isOut && (
+                <button
+                  className="btn btn--ghost"
+                  style={{ padding: '6px 10px', fontSize: 13 }}
+                  onClick={() => toggleSpectator(m)}
+                >
+                  {m.spectator ? 'Stop spectating' : 'Let spectate'}
+                </button>
               )}
               {/* Reverse an accidental kill (#21): clears out + reopens the game if that death ended it. */}
               {!isGM && isOut && (

@@ -86,6 +86,8 @@ export default function PlayerGameScreen() {
   const [displayName, setDisplayName] = useState('');
   const [out, setOut] = useState(false);
   const [outAt, setOutAt] = useState<Ts>(null);
+  // #102: GM-granted spectator access, distinct from serving out the countdown.
+  const [spectatorGranted, setSpectatorGranted] = useState(false);
 
   const [tracking, setTracking] = useState(false);
   const [error, setError] = useState('');
@@ -191,6 +193,8 @@ export default function PlayerGameScreen() {
           setDisplayName(d.displayName ?? 'Player');
           setOut(!!d.out);
           setOutAt(d.outAt ?? null);
+          // #102: a GM has handed them the map early — the countdown is skipped.
+          setSpectatorGranted(d.spectator === true);
         },
         (err: Error) => console.error('[PlayerGame] member listener error', err)
       );
@@ -286,8 +290,14 @@ export default function PlayerGameScreen() {
   // Derived, not stateful: `diagNow` already ticks every 2 s for the diagnostics card, and
   // 2 s granularity is ample for a 2-minute countdown. This keeps the gate a pure function
   // of (outAt, config, now) rather than a timer that can be left armed across a revive.
+  // #102: a GM grant short-circuits the wait. It is the control that promotion-to-GM was
+  // standing in for on Day 1 — nine of twelve tributes were promoted minutes after dying,
+  // purely to see the map — and `isSpectator()` in the rules honours it the same way, so
+  // the client attaching early is not attaching to something it would be denied.
   const spectatorLive =
-    cleanupOpen || (spectatorReadyAt != null && diagNow >= spectatorReadyAt);
+    cleanupOpen
+    || (spectatorOffered && spectatorGranted)
+    || (spectatorReadyAt != null && diagNow >= spectatorReadyAt);
 
   // The roster projection (#88) — the ONLY roster a player may read, and during play it
   // holds exactly the living players. It is therefore both the filter ("which of these
