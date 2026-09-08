@@ -1112,6 +1112,55 @@ export async function setMemberDistrict(
 }
 
 /**
+ * #110: record that a human stood at this checkpoint, and move the pin to where they stood.
+ *
+ * **The overwrite is the point.** A map-guessed coordinate and a surveyed one differ by more
+ * than the geofence radius often enough to matter, and #100 is currently attributing all of
+ * that error to the fix. The previous position is kept in `placedFrom`, so the difference
+ * stays computable rather than being silently absorbed.
+ *
+ * Gated by the caller on fix accuracy and on the #68 boundary guard — a placement recorded
+ * from a 90 m fix would move a 20 m checkpoint somewhere nobody stood, which is worse than
+ * the map guess it replaced.
+ */
+export async function recordPlacement(
+  gameId: string,
+  checkpointId: string,
+  args: {
+    latitude: number;
+    longitude: number;
+    accuracy?: number | null;
+    /** Where the pin was before this. */
+    from: { latitude: number; longitude: number };
+    by: { userId: string; displayName: string };
+    manifest?: string;
+  }
+): Promise<void> {
+  const patch: Record<string, unknown> = {
+    latitude: args.latitude,
+    longitude: args.longitude,
+    placedAt: serverTimestamp(),
+    placedBy: args.by.userId,
+    placedByName: args.by.displayName,
+    placedFrom: args.from,
+  };
+  if (typeof args.accuracy === 'number') patch.placedAccuracy = Math.round(args.accuracy);
+  const manifest = args.manifest?.trim();
+  if (manifest) patch.manifest = manifest;
+
+  await updateDoc(
+    doc(db, Collections.GAMES, gameId, Collections.CHECKPOINTS, checkpointId),
+    patch
+  );
+  // Keep an already-revealed marker in step, exactly as `updateCheckpoint` does — a site
+  // surveyed after being revealed must not leave players walking to the old pin.
+  await updateDoc(doc(db, Collections.GAMES, gameId, Collections.MARKERS, checkpointId), {
+    latitude: args.latitude,
+    longitude: args.longitude,
+  }).catch(() => {}); // not revealed — nothing to sync
+}
+
+/**
  * #115: file the death report — who, and what was left there.
  *
  * Rule 21 told players to tap "I've been killed" *and* message the GMs before moving,

@@ -794,6 +794,24 @@ function SetupView({
                   <span style={{ color: 'var(--text-muted)', fontSize: 11, flexShrink: 0 }}>
                     {behaviorSummary(cpEntries(cp.id))} · {cp.radius}m
                   </span>
+                  {/*
+                    #110: a surveyed site versus one guessed on a map. The distinction feeds
+                    #100 — a map guess and a stood-on coordinate differ by more than the
+                    geofence radius often enough that the post-mortem was attributing some
+                    of that error to the GPS fix.
+                  */}
+                  {cp.placedAt && (
+                    <span
+                      title={
+                        `Confirmed on the ground by ${cp.placedByName ?? 'a GM'}` +
+                        (cp.placedAccuracy != null ? ` (±${cp.placedAccuracy} m)` : '') +
+                        (cp.manifest ? ` — ${cp.manifest}` : '')
+                      }
+                      style={{ color: 'var(--success)', fontSize: 11, flexShrink: 0 }}
+                    >
+                      📍
+                    </span>
+                  )}
                 </button>
               </div>
             );

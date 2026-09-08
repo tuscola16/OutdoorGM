@@ -884,6 +884,28 @@ export interface Checkpoint {
    * Badged in the UI; cleared with the practice game. Absent on normal checkpoints.
    */
   test?: boolean;
+  /**
+   * ROADMAP #110: the coordinate a human actually stood on, versus the one guessed on a map.
+   *
+   * Two P0 rows in the workbook's to-do tab — **"prep drops"** and **"Re-check all
+   * sponsorship drops"** — were still unchecked at game time, and the Drop Plan tab names 15
+   * physical sites pre-set by three people the day before. A placement mode replaces that
+   * checklist and quietly serves #100: a surveyed coordinate beats one guessed on a map, and
+   * some of the geofence error currently attributed to the *fix* starts here instead.
+   */
+  placedAt?: FsTimestamp;
+  placedBy?: string;
+  placedByName?: string;
+  /** Accuracy of the fix the placement was recorded from, in metres. */
+  placedAccuracy?: number;
+  /**
+   * Where the pin sat before the survey moved it. Kept on the doc rather than only in a log
+   * line, because the interesting number — how far the map guess was out — is only
+   * computable if both coordinates survive.
+   */
+  placedFrom?: { latitude: number; longitude: number };
+  /** What is physically at the site — the Drop Plan tab's contents column. */
+  manifest?: string;
 }
 
 /**

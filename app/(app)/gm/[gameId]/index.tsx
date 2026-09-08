@@ -642,6 +642,7 @@ export default function GMGameScreen() {
           gameId={gameId!}
           boundarySet={!!game?.boundary}
           checkpointCount={checkpoints.length}
+          placedCount={checkpoints.filter((c) => c.placedAt).length}
           rulesSet={!!game?.rules?.trim()}
           durationMinutes={gameConfig(game).durationMinutes}
           onEditRules={openRulesEditor}
@@ -1217,11 +1218,13 @@ function ConfigToggle({
 // --- Phase sub-views ---
 
 function SetupView({
-  gameId, boundarySet, checkpointCount, rulesSet, durationMinutes, onEditRules, onEditSettings, onContinue, onDelete, busy,
+  gameId, boundarySet, checkpointCount, placedCount, rulesSet, durationMinutes, onEditRules, onEditSettings, onContinue, onDelete, busy,
 }: {
   gameId: string;
   boundarySet: boolean;
   checkpointCount: number;
+  /** #110: how many sites have been confirmed on the ground. */
+  placedCount: number;
   rulesSet: boolean;
   durationMinutes: number;
   onEditRules: () => void;
@@ -1256,6 +1259,23 @@ function SetupView({
           done={checkpointCount > 0}
           onPress={() => router.push(`/(app)/gm/${gameId}/checkpoints`)}
         />
+        {/*
+          #110: the workbook's "prep drops" and "Re-check all sponsorship drops" rows, both
+          still unchecked at game time. Only offered once there is something to walk to.
+        */}
+        {checkpointCount > 0 && (
+          <ChecklistRow
+            icon="pin-outline"
+            title="Walk the sites"
+            sub={
+              placedCount === checkpointCount
+                ? `All ${checkpointCount} confirmed on the ground`
+                : `${placedCount} of ${checkpointCount} confirmed — record where you actually stood`
+            }
+            done={placedCount === checkpointCount}
+            onPress={() => router.push(`/(app)/gm/${gameId}/placement`)}
+          />
+        )}
         <ChecklistRow
           icon="document-text-outline"
           title="Rules"

@@ -175,3 +175,34 @@ describe('parseCheckpointCsv — warnings that do not block', () => {
     expect(warnings.join(' ')).not.toMatch(/no reveal rule/);
   });
 });
+
+describe('parseCheckpointCsv — surveyed sites (#110)', () => {
+  const surveyed: Checkpoint[] = [{
+    ...existing[0],
+    latitude: 43.6350, longitude: -71.4380,
+    placedAt: { toMillis: () => 1 } as never,
+    placedByName: 'Gus',
+  }];
+
+  it('warns when a re-import would move a site back to the sheet\'s guess', () => {
+    // The sheet still holds the pre-survey coordinate, ~25 m from where Gus stood.
+    const csv = `${HDR}\nThe Old Dam,43.6348,-71.4379,20,flag,hidden,0\n`;
+    const { checkpoints, errors, warnings } = parseCheckpointCsv(csv, surveyed, boundary);
+    expect(errors).toEqual([]);
+    expect(checkpoints).toHaveLength(1); // a warning, not a refusal — the drop may have moved
+    expect(warnings.join(' ')).toMatch(/surveyed on the ground by Gus/);
+    expect(warnings.join(' ')).toMatch(/moves it \d+ m back/);
+  });
+
+  it('stays quiet when the sheet already agrees with the survey', () => {
+    const csv = `${HDR}\nThe Old Dam,43.6350,-71.4380,20,flag,hidden,0\n`;
+    const { warnings } = parseCheckpointCsv(csv, surveyed, boundary);
+    expect(warnings.join(' ')).not.toMatch(/surveyed on the ground/);
+  });
+
+  it('stays quiet for a site nobody has walked to', () => {
+    const csv = `${HDR}\nThe Cairn,43.6285,-71.4384,20,cache,shown,1\n`;
+    const { warnings } = parseCheckpointCsv(csv, existing, boundary);
+    expect(warnings.join(' ')).not.toMatch(/surveyed on the ground/);
+  });
+});

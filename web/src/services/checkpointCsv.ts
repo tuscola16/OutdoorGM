@@ -276,6 +276,31 @@ export function parseCheckpointCsv(
       order = n;
     }
 
+    /**
+     * #110: a re-import can silently undo a survey.
+     *
+     * Once someone has walked to a site and recorded where they actually stood, that
+     * coordinate is better evidence than the one in the sheet — which is very likely the
+     * map guess the survey *replaced*, since the sheet was exported before the walk. Moving
+     * it back is a real thing a GM might want (the drop moved), so this warns rather than
+     * refuses, but it must never be silent: #100 exists because a checkpoint being 30 m
+     * from where anyone thought is invisible until crossings start behaving oddly.
+     */
+    if (target?.placedAt) {
+      const moved = Math.round(
+        Math.hypot(
+          (latitude - target.latitude) * 111_320,
+          (longitude - target.longitude) * 111_320 * Math.cos((latitude * Math.PI) / 180)
+        )
+      );
+      if (moved > 5) {
+        warnings.push(
+          `"${r.name}" was surveyed on the ground${target.placedByName ? ` by ${target.placedByName}` : ''}; ` +
+          `this moves it ${moved} m back to the sheet's coordinate.`
+        );
+      }
+    }
+
     const checkpoint: Omit<Checkpoint, 'id'> = { name: r.name.trim(), latitude, longitude, radius };
     if (icon !== undefined) checkpoint.icon = icon;
     if (visibility !== undefined) checkpoint.visibility = visibility;
