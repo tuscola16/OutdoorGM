@@ -6,6 +6,9 @@ import {
 } from '@/services/gameService';
 import { KIND_META, KIND_ORDER, TRIGGER_META, TRIGGER_ORDER } from '@/services/checkpointKinds';
 import { Modal } from '@/components/Modal';
+import { RunbookImportModal } from '@/components/RunbookImportModal';
+import { runbookToCsv } from '@/services/runbookCsv';
+import { downloadCsv } from '@/services/csv';
 import { EntryEditor } from '@/components/EntryEditor';
 import { friendlyError } from '@/services/errorUtils';
 import { requirePositiveInt } from '@shared/common/gameConfigValidation';
@@ -104,6 +107,27 @@ export function RunbookScreen() {
     : null;
   const newCheckpointId = selected?.startsWith('new:') ? selected.slice(4) : null;
 
+  // #103: CSV round trip. Export is the safe half and ships first — it is also how a GM
+  // gets last year's runbook into a spreadsheet to edit for the next game.
+  const [csvFile, setCsvFile] = useState<{ name: string; text: string } | null>(null);
+
+  function exportCsv() {
+    const stamp = new Date().toISOString().slice(0, 10);
+    const safeName = (game?.name ?? 'game').replace(/[^a-z0-9]+/gi, '-').toLowerCase();
+    downloadCsv(`runbook-${safeName}-${stamp}.csv`, runbookToCsv(runbookEntries, checkpoints));
+  }
+
+  async function handleCsvFile(e: React.ChangeEvent<HTMLInputElement>) {
+    const file = e.target.files?.[0];
+    e.target.value = ''; // let the same file be picked again after a fix
+    if (!file) return;
+    try {
+      setCsvFile({ name: file.name, text: await file.text() });
+    } catch (err) {
+      window.alert(friendlyError(err));
+    }
+  }
+
   return (
     <div style={{ height: '100%', display: 'flex', flexDirection: 'column' }}>
       <header style={{ display: 'flex', alignItems: 'center', gap: 16, padding: '12px 20px', borderBottom: '1px solid var(--border)' }}>
@@ -112,6 +136,29 @@ export function RunbookScreen() {
           <div style={{ fontSize: 18, fontWeight: 800 }}>Runbook</div>
           <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>{game?.name ?? '…'} · {runbookEntries.length} entr{runbookEntries.length === 1 ? 'y' : 'ies'}</div>
         </div>
+        <button
+          className="btn btn--ghost"
+          style={{ padding: '8px 12px' }}
+          onClick={exportCsv}
+          disabled={runbookEntries.length === 0}
+          title="Download this runbook as a spreadsheet"
+        >
+          ⬇ Export CSV
+        </button>
+        <label
+          className="btn btn--ghost"
+          style={{ padding: '8px 12px', cursor: checkpoints.length === 0 ? 'not-allowed' : 'pointer', opacity: checkpoints.length === 0 ? 0.5 : 1 }}
+          title={checkpoints.length === 0 ? 'Add checkpoints first — entries attach to one' : 'Import entries from a spreadsheet'}
+        >
+          ⬆ Import CSV
+          <input
+            type="file"
+            accept=".csv,text/csv"
+            style={{ display: 'none' }}
+            disabled={checkpoints.length === 0}
+            onChange={handleCsvFile}
+          />
+        </label>
         <button className="btn btn--ghost" style={{ padding: '8px 12px' }} onClick={() => setShowScheduled(true)}>
           ⏰ Scheduled{announcements.length ? ` (${announcements.length})` : ''}
         </button>
@@ -171,6 +218,17 @@ export function RunbookScreen() {
           )}
         </main>
       </div>
+
+      {csvFile && (
+        <RunbookImportModal
+          gameId={gameId!}
+          fileName={csvFile.name}
+          text={csvFile.text}
+          checkpoints={checkpoints}
+          existing={runbookEntries}
+          onClose={() => setCsvFile(null)}
+        />
+      )}
 
       {showScheduled && (
         <ScheduledAnnouncementsModal

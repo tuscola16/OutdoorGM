@@ -345,6 +345,24 @@ export function EntryEditor({
             )}
           </div>
         )}
+        {trigger === 'timed' && effect.kind === 'notify' && effect.audience === 'all-players' && (
+          // ROADMAP #101, measured on Stonedam Day 1: this exact combination sent the Cliff
+          // Wall voucher announcement three times (14:29:03, 14:31:14, 14:34:03) and the
+          // Cairn gear-drop reveal three times, twenty minutes after its `startAt` — once per
+          // player who happened to walk in, because the window only *gates* a crossing. The
+          // generic note above tells a GM the better tool exists; this one names what will
+          // actually happen if they keep this shape.
+          <div style={{
+            fontSize: 12, lineHeight: 1.5, color: 'var(--text-secondary)',
+            border: '1px solid var(--danger)', borderRadius: 8, padding: '8px 10px',
+          }}>
+            <strong style={{ color: 'var(--danger)' }}>This will repeat.</strong> Announcing to
+            all players from a checkpoint sends the message <strong>once per player who walks
+            in</strong> during the window — not once at the start time. Move it to
+            {onOpenScheduled ? ' ⏰ Scheduled' : ' the Runbook screen’s ⏰ Scheduled'}, or aim it at
+            the crossing player instead.
+          </div>
+        )}
       </div>
 
       {/* Who can trip it (#80) */}
