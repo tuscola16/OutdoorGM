@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore';
 import { db, Collections } from '@/services/firebase';
 import { gameConfig, gamePhase } from '@/services/gameService';
-import type { Game, Checkpoint, RunbookEntry, GameMember, PlayerLocation, Arrival, GamePhase, RationSubmission, ScheduledEvent, EntryTrip, RevealedMarker } from '@shared/types';
+import type { Game, Checkpoint, RunbookEntry, GameMember, PlayerLocation, Arrival, GamePhase, RationSubmission, ScheduledEvent, EntryTrip, RevealedMarker, GameItem } from '@shared/types';
 import { LocationStabilizer, type StabilizedLocation } from '@shared/common/locationStabilizer';
 
 interface GameContextValue {
@@ -29,6 +29,8 @@ interface GameContextValue {
   arrivals: Arrival[];
   /** Ration submissions awaiting/holding GM review (GM only). */
   rations: RationSubmission[];
+  /** #105: the numbered-card registry (GM only) — every printed card. */
+  items: GameItem[];
   /** Run-sheet timed actions (GM only, #11). */
   scheduledEvents: ScheduledEvent[];
   /** Runbook entries that have actually fired, per player (GM only, #67/#73). */
@@ -60,6 +62,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   }, [game]);
   const [arrivals, setArrivals] = useState<Arrival[]>([]);
   const [rations, setRations] = useState<RationSubmission[]>([]);
+  const [items, setItems] = useState<GameItem[]>([]);
   const [scheduledEvents, setScheduledEvents] = useState<ScheduledEvent[]>([]);
   const [entryTrips, setEntryTrips] = useState<EntryTrip[]>([]);
   const [markers, setMarkers] = useState<RevealedMarker[]>([]);
@@ -173,6 +176,23 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
     return () => { unsub(); setRations([]); };
   }, [gameId, myRole]);
 
+  /**
+   * The numbered-card registry (GM only, #105).
+   *
+   * Unordered and unlimited on purpose: this is an inventory, not a feed. Sorting is a
+   * view concern (the registry groups by kind, the ration review looks cards up by id),
+   * and a game holds tens of cards, not thousands — Day 1's whole supply was 53.
+   */
+  useEffect(() => {
+    if (!gameId || myRole !== 'gm') return;
+    const unsub = onSnapshot(
+      collection(db, Collections.GAMES, gameId, Collections.ITEMS),
+      (snap) => setItems(snap.docs.map((d) => ({ id: d.id, ...d.data() } as GameItem))),
+      (err) => console.error('[GameContext] items listener error', err)
+    );
+    return () => { unsub(); setItems([]); };
+  }, [gameId, myRole]);
+
   // Run-sheet (GM only, #11).
   useEffect(() => {
     if (!gameId || myRole !== 'gm') return;
@@ -218,7 +238,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <GameContext.Provider
-      value={{ game, phase: gamePhase(game), myRole, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, scheduledEvents, entryTrips, markers, loadGame, clearGame }}
+      value={{ game, phase: gamePhase(game), myRole, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, items, scheduledEvents, entryTrips, markers, loadGame, clearGame }}
     >
       {children}
     </GameContext.Provider>

@@ -166,6 +166,33 @@ export const armPlayerTrap = functions.https.onCall(async (data, context) => {
       targeted: false,
       playerIds: null,
     });
+
+    /**
+     * #105: spend the card in the registry, if this game keeps one.
+     *
+     * A trap kit is the one registry kind that does **not** redeem through #106's
+     * photo-and-approve loop — it redeems here, by code, because the player also has to
+     * choose a site. But the GM should still have one inventory covering all four kinds,
+     * so arming stamps the matching row.
+     *
+     * `set(..., {merge:true})` rather than `update`, because the registry is optional: a
+     * GM who never imported one has no `items` doc to update, and a trap that armed fine
+     * must not fail on bookkeeping. The kit's own `armedAt` remains the authority on
+     * single use — this row is a record, never a second gate.
+     */
+    if (code) {
+      tx.set(
+        gameRef.collection('items').doc(`trapkit_${code}`),
+        {
+          kind: 'trapkit',
+          number: code,
+          consumedAt: admin.firestore.FieldValue.serverTimestamp(),
+          consumedBy: uid,
+          consumedByName: armedName,
+        },
+        { merge: true }
+      );
+    }
   });
 
   // **The GM sees it; nobody else does.** This is the first feature where one player's

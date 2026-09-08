@@ -68,6 +68,8 @@ export const Collections = {
   MARKERS: 'markers',
   /** #88: the player-readable roster projection. Server-written; never client-writable. */
   ROSTER: 'roster',
+  /** #105: the numbered-card registry — every printed card. GM-only, never player-readable. */
+  ITEMS: 'items',
   /** #67/#73: per-player/per-entry trip latches. GM-readable; the alerts feed (#83). */
   ENTRY_TRIPS: 'entryTrips',
 } as const;

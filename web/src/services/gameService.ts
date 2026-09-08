@@ -37,6 +37,7 @@ import {
   type FsTimestamp,
   type ScheduledEvent,
   type ScheduledActionType,
+  type GameItem,
 } from '@shared/types';
 
 /** Ration eat-window math (Rules 6–9). Ported from the mobile gameService: given
@@ -1021,6 +1022,52 @@ export async function removePlayer(gameId: string, userId: string): Promise<void
   batch.delete(doc(db, Collections.GAMES, gameId, Collections.MEMBERS, userId));
   batch.delete(doc(db, Collections.GAMES, gameId, Collections.LOCATIONS, userId));
   await batch.commit();
+}
+
+// --- Numbered-card registry (#105) ---
+
+/**
+ * Write imported registry rows (ROADMAP #105).
+ *
+ * Deterministic `${kind}_${number}` ids, so a re-import of an edited sheet updates rather
+ * than duplicating — the same reason the runbook importer uses them, and here it doubles as
+ * the uniqueness constraint: two rows claiming ration 33 collide on one document instead of
+ * quietly becoming two cards with the same number.
+ *
+ * `merge: true` rather than a replace, because a card's *state* — `consumedAt`, and who
+ * spent it — is stamped during play by the admin SDK, and the sheet is the plan, which
+ * doesn't know what happened. A re-import must never un-spend a card.
+ */
+export async function importItems(
+  gameId: string,
+  prepared: { docId: string; item: Omit<GameItem, 'id' | 'createdAt'> }[]
+): Promise<{ created: number; updated: number }> {
+  const col = collection(db, Collections.GAMES, gameId, Collections.ITEMS);
+
+  const existing = new Set<string>();
+  await Promise.all(prepared.map(async (p) => {
+    if ((await getDoc(doc(col, p.docId))).exists()) existing.add(p.docId);
+  }));
+
+  for (let i = 0; i < prepared.length; i += IMPORT_CHUNK) {
+    const batch = writeBatch(db);
+    for (const p of prepared.slice(i, i + IMPORT_CHUNK)) {
+      batch.set(
+        doc(col, p.docId),
+        existing.has(p.docId)
+          ? p.item
+          : { ...p.item, createdAt: serverTimestamp() },
+        { merge: true }
+      );
+    }
+    await batch.commit();
+  }
+  return { created: prepared.length - existing.size, updated: existing.size };
+}
+
+/** Remove a card from the registry — a misprint, or a row that was never put in the field. */
+export async function deleteItem(gameId: string, itemId: string): Promise<void> {
+  await deleteDoc(doc(db, Collections.GAMES, gameId, Collections.ITEMS, itemId));
 }
 
 /** GM sets (or clears, when null/empty) a member's district/tribute pairing (ROADMAP

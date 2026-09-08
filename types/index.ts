@@ -1257,6 +1257,52 @@ export interface RationSubmission {
   reviewedAt?: FsTimestamp | null;
 }
 
+/**
+ * The four kinds of numbered physical card in play (ROADMAP #105).
+ *
+ * They are one type because the workbook treats them as one table: four tabs carrying the
+ * same four columns — `ration number`, `voucher number`, `medkit number`, `trapkit number` —
+ * across starting gear, midgame gear, prepositioned drops and stores.
+ */
+export type ItemKind = 'ration' | 'voucher' | 'medkit' | 'trapkit';
+
+/**
+ * A numbered card the GM printed and put into the field (ROADMAP #105).
+ *
+ * Path: `games/{gameId}/items/{kind}_{number}`. **GM-only — players never read this
+ * collection**, because it is the map of every card in the game.
+ *
+ * The primitive already existed as `RunbookEntry.trapKitCode`: a numbered physical card,
+ * redeemed by code, single-use, never enumerable by a client. This generalizes it to the
+ * other three kinds, which until now had exactly one field between them — the optional
+ * number on a ration submission, where `enforceUniqueRationCards` could catch a *repeat*
+ * but nothing checked that a number was ever printed, or belonged to the player holding it.
+ *
+ * **Possession is deliberately not modelled.** Cards change hands when players die and bags
+ * are looted, and tracking that would need players to report every pickup. `assignedTo` is
+ * the *initial* distribution and nothing more — which is exactly what the workbook's
+ * starting- and midgame-gear tabs record.
+ */
+export interface GameItem {
+  /** `${kind}_${number}` — deterministic, so a re-import updates rather than duplicating. */
+  id: string;
+  kind: ItemKind;
+  /** As printed on the card. A string, so a leading zero ("06") survives. */
+  number: string;
+  /** Initial holder, from the sponsor-gear tabs. Not possession — see above. */
+  assignedTo?: string | null;
+  assignedToName?: string | null;
+  /** Where it was pre-positioned, for the drops and stores tabs. */
+  placedAt?: { checkpointId?: string | null; note?: string | null } | null;
+  /** Stamped when the card is spent — by #106's review, or by #97 arming a trap kit. */
+  consumedAt?: FsTimestamp | null;
+  consumedBy?: string | null;
+  consumedByName?: string | null;
+  /** The #106 redemption that spent it, when there was one. */
+  redemptionId?: string | null;
+  createdAt?: FsTimestamp;
+}
+
 export interface ActiveGame {
   gameId: string;
   role: UserRole;

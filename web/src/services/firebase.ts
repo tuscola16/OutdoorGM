@@ -48,5 +48,7 @@ export const Collections = {
   RATIONS: 'rations',
   SCHEDULED_EVENTS: 'scheduledEvents',
   MARKERS: 'markers',
+  /** #105: the numbered-card registry. GM-only. */
+  ITEMS: 'items',
   ENTRY_TRIPS: 'entryTrips',
 } as const;

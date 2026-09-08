@@ -25,6 +25,8 @@ import { checkpointsToCsv } from '@/services/checkpointCsv';
 import { downloadCsv } from '@/services/csv';
 import { CheckpointImportModal } from '@/components/CheckpointImportModal';
 import { DistrictsModal } from '@/components/DistrictsModal';
+import { ItemsModal } from '@/components/ItemsModal';
+import { checkCard } from '@/services/itemsCsv';
 import { normalizeYoutubeUrl, normalizePhotosUrl } from '@shared/common/mediaLinks';
 import { doc, onSnapshot } from 'firebase/firestore';
 import { db, Collections } from '@/services/firebase';
@@ -41,6 +43,7 @@ import { deleteField } from 'firebase/firestore';
 import type {
   Arrival, Checkpoint, RunbookEntry, GameMember, MapBoundary, PlayerLocation, RationSubmission,
   CheckpointVisibility, RevealTrigger, RevealAudience, CheckpointReveal, FsTimestamp, Broadcast, EntryTrip, Game,
+  GameItem,
 } from '@shared/types';
 
 const PHASE_LABEL: Record<string, string> = {
@@ -60,7 +63,7 @@ function boundaryQuad(b: MapBoundary): { latitude: number; longitude: number }[]
 export function GameScreen() {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
-  const { game, phase, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, entryTrips, markers, loadGame, clearGame } = useGame();
+  const { game, phase, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, items, entryTrips, markers, loadGame, clearGame } = useGame();
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [showCodes, setShowCodes] = useState(false);
@@ -453,6 +456,7 @@ export function GameScreen() {
           gameId={gameId!}
           rations={rations}
           members={members}
+          items={items}
           currentIndex={rationInterval(game, now)?.index ?? null}
           totalWindows={rationInterval(game, now)?.total ?? null}
           windowOpen={rationInterval(game, now)?.isOpen ?? false}
@@ -476,7 +480,9 @@ function SetupView({
   onEditSettings: () => void;
   onDelete: () => void;
 }) {
-  const { game, checkpoints, runbookEntries } = useGame();
+  const { game, checkpoints, runbookEntries, members, items } = useGame();
+  // #105: the numbered-card registry lives with the rest of the pre-game authoring.
+  const [showItems, setShowItems] = useState(false);
   const { user } = useAuth();
   const navigate = useNavigate();
   // #42 arena overlay authoring.
@@ -530,6 +536,7 @@ function SetupView({
   const [behaviorCheckpointId, setBehaviorCheckpointId] = useState<string | null>(null);
   const behaviorCp = checkpoints.find((c) => c.id === behaviorCheckpointId) ?? null;
   const [showRules, setShowRules] = useState(false);
+
   // GPX waypoint import — parsed file awaiting the GM's confirmation.
   const [gpx, setGpx] = useState<{ parsed: GpxParseResult; fileName: string } | null>(null);
   // #103 checkpoint CSV — the picked file, awaiting the dry-run diff.
@@ -824,6 +831,35 @@ function SetupView({
           </span>
           <button className="btn btn--ghost" onClick={() => setShowRules(true)}>Edit rules</button>
         </div>
+
+        {/*
+          #105: the numbered-card registry. Four tabs of the planning workbook carry this
+          one table, and until now the app had a single card field — an optional number on
+          a ration submission.
+        */}
+        <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <strong>Numbered cards</strong>
+          <span style={{ fontSize: 13, color: 'var(--text-secondary)' }}>
+            {items.length === 0
+              ? 'None registered — optional'
+              : `${items.length} registered · ${items.filter((i) => i.consumedAt).length} spent`}
+          </span>
+          <button className="btn btn--ghost" onClick={() => setShowItems(true)}>
+            Rations, vouchers, medkits & kits
+          </button>
+        </div>
+        {showItems && (
+          <ItemsModal
+            gameId={gameId}
+            items={items}
+            checkpoints={checkpoints}
+            roster={members
+              .filter((m) => m.role === 'player')
+              .map((m) => ({ userId: m.userId, displayName: m.displayName }))}
+            playersAlive={members.filter((m) => m.role === 'player' && !m.out).length}
+            onClose={() => setShowItems(false)}
+          />
+        )}
 
         <div className="card" style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
           <strong>Game settings</strong>
@@ -2535,11 +2571,13 @@ function Toggle({ label, checked, onChange }: { label: string; checked: boolean;
 // --- Ration review (GM-only; web mirrors the mobile review screen) ---
 
 function RationsModal({
-  gameId, rations, members, currentIndex, totalWindows, windowOpen, enforceUnique, onClose,
+  gameId, rations, members, items, currentIndex, totalWindows, windowOpen, enforceUnique, onClose,
 }: {
   gameId: string;
   rations: RationSubmission[];
   members: GameMember[];
+  /** #105: the card registry, so a submitted number can be checked against what was printed. */
+  items: GameItem[];
   currentIndex: number | null;
   totalWindows: number | null;
   /** #66: true only while the eat-window is actually open — before then nobody is "late". */
@@ -2617,6 +2655,11 @@ function RationsModal({
             !!r.cardNumber?.trim() &&
             (cardCounts.get(r.cardNumber.trim()) ?? 0) > 1 &&
             r.status !== 'rejected';
+          // #105: what the registry knows about this number. Null when the GM never
+          // imported one, so an unregistered game shows no flags at all.
+          const check = r.status === 'rejected'
+            ? null
+            : checkCard('ration', r.cardNumber, r.playerId, items);
           return (
             <div key={r.id} className="card" style={{ display: 'flex', gap: 12, alignItems: 'center' }}>
               <img
@@ -2631,6 +2674,23 @@ function RationsModal({
                   {r.cardNumber ? ` · card #${r.cardNumber}` : ''}
                 </div>
                 {dup && <div style={{ color: 'var(--danger)', fontSize: 12, fontWeight: 600 }}>⚠ Card number reused</div>}
+                {check?.unregistered && (
+                  <div style={{ color: 'var(--danger)', fontSize: 12, fontWeight: 600 }}>
+                    ⚠ No card with that number was registered
+                  </div>
+                )}
+                {check?.spent && (
+                  <div style={{ color: 'var(--danger)', fontSize: 12, fontWeight: 600 }}>
+                    ⚠ That card is already spent
+                  </div>
+                )}
+                {/* Not an accusation: bags get looted, and #105 tracks the initial
+                    distribution rather than possession. The GM decides. */}
+                {check?.assignedElsewhere && (
+                  <div style={{ color: 'var(--warning, #D4893F)', fontSize: 12, fontWeight: 600 }}>
+                    Issued to {check.assignedElsewhere}
+                  </div>
+                )}
                 {r.status === 'valid' && <div style={{ color: 'var(--success)', fontSize: 12, fontWeight: 600 }}>✓ Accepted</div>}
                 {r.status === 'rejected' && <div style={{ color: 'var(--danger)', fontSize: 12, fontWeight: 600 }}>✕ Rejected</div>}
               </div>

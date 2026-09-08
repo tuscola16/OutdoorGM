@@ -317,6 +317,16 @@ service cloud.firestore {
         allow delete: if isGameGM(gameId);
       }
 
+      // Numbered-card registry (#105) — every ration, voucher, medkit and trap kit the
+      // GM printed. **GM-only in both directions**: this is the map of every card in the
+      // game, so a player who could read it would know which numbers are real, who was
+      // meant to hold them, and where the pre-positioned drops are. `consumedAt` is
+      // stamped by the admin SDK (#106's review, and #97 arming a trap kit), which
+      // bypasses these rules — so the GM's own write access here is authoring only.
+      match /items/{itemId} {
+        allow read, write: if isGameGM(gameId);
+      }
+
       // Per-player/per-checkpoint crossing latch (#50/#55). Written only by Cloud
       // Functions (admin SDK); never readable or writable by clients. Tracks inside/
       // outside state, streak count, and last-notified state for debouncing + re-notify.
