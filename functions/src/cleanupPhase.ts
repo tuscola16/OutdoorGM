@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { projectMarker, type CheckpointDoc } from './markers';
 import { writeGameSummary } from './summary';
 
@@ -55,7 +56,7 @@ export const onGameCleanupStart = functions.firestore
         const members = await gameRef.collection('members').get();
         const living = members.docs
           .map((d) => ({ userId: d.id, ...(d.data() as { role?: string; out?: boolean; displayName?: string }) }))
-          .filter((m) => m.role !== 'gm' && !m.out);
+          .filter((m) => isPlayerRole(m.role) && !m.out);
         if (living.length === 1) {
           await gameRef.update({
             winnerId: living[0].userId,

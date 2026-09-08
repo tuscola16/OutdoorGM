@@ -11,7 +11,20 @@ export interface FsTimestamp {
   nanoseconds: number;
 }
 
-export type UserRole = 'player' | 'gm';
+/**
+ * `crew` (ROADMAP #109) is **never-playing** help: present from `setup`, holding the run
+ * sheet rather than the map. Distinct from the "helper but not quite GM" role #99
+ * superseded — that was the *dead-player* case and stays closed.
+ *
+ * On Day 1 the crew were in the app as GMs, which is the gap: "helper" and "game master"
+ * were one role, so running a voucher site required the full console — elimination,
+ * `fireRunbookEntry`, every secret in the runbook.
+ *
+ * **Never test for a player with `role !== 'gm'`.** Use `isPlayerRole` from
+ * `common/roles.ts` (or its `functions/src/roles.ts` mirror): about fifteen places used the
+ * inverted GM check as "is a player", and every one of them would have admitted crew.
+ */
+export type UserRole = 'player' | 'gm' | 'crew';
 export type GameStatus = 'active' | 'ended';
 
 /**
@@ -131,6 +144,13 @@ export interface Game {
   name: string;
   playerCode: string;
   gmCode: string;
+  /**
+   * ROADMAP #109: the third join code — never-playing crew who hold the run sheet.
+   * Generated for every game whether or not the GM hands it out, so adding crew
+   * mid-setup needs no migration. Secret like the other two: the game doc is
+   * readable only by members.
+   */
+  crewCode?: string;
   creatorId: string;
   status: GameStatus;
   phase: GamePhase;
@@ -1591,6 +1611,26 @@ export interface ScheduledEvent {
   template?: 'player-count' | null;
   /** Set when executed → idempotent; the sweep skips fired rows. */
   firedAt?: FsTimestamp | null;
+  /**
+   * ROADMAP #109: who is responsible for this row, and whether they have done it.
+   *
+   * The workbook's main cadence tab splits rows between two names in a "Responsible Party"
+   * column, and has a whole *separate tab* — "Gus-only Cadence" — that is nothing but the
+   * same list filtered to one person. `assigneeId` turns that second tab into a filter.
+   *
+   * **`firedAt` and `doneAt` are different facts.** The run sheet fires automatically and
+   * nobody confirms the physical action happened; a voucher site is "live" in the app the
+   * moment the announcement goes out, whether or not anyone is standing at it. `doneAt` is
+   * the human half — "Voucher Site 3 live ✅ 11:29 by Aaron".
+   *
+   * A crew member may write only these three fields, and only on a row assigned to them
+   * (`firestore.rules`).
+   */
+  assigneeId?: string | null;
+  assigneeName?: string | null;
+  doneAt?: FsTimestamp | null;
+  doneBy?: string | null;
+  doneByName?: string | null;
   createdAt: FsTimestamp;
 }
 

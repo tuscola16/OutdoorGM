@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 
 /**
  * The after-action report (ROADMAP #112).
@@ -106,7 +107,7 @@ export async function writeGameSummary(
     const m = d.data();
     // #91: `everPlayer` catches someone promoted to GM mid-game, whose run would otherwise
     // vanish from the report along with their role — the exact Day 2 problem.
-    if (m.role === 'gm' && m.everPlayer !== true) continue;
+    if (!isPlayerRole(m.role) && m.everPlayer !== true) continue;
 
     const outAt = (m.playerRun?.outAt ?? m.outAt ?? null) as admin.firestore.Timestamp | null;
     const survivedMinutes = m.playerRun?.durationMs != null

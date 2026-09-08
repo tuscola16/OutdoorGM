@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { sendClassPush, type PushRecipient } from './notifications';
 import { cancelObligation } from './obligations';
 
@@ -68,7 +69,8 @@ export const submitRedemption = functions.https.onCall(async (data, context) => 
     gameRef.collection('members').doc(uid).get(),
     gameRef.get(),
   ]);
-  if (!memberSnap.exists || memberSnap.data()?.role === 'gm') {
+  // #109: crew hold cards to hand out, not to spend. Redemption is a player action.
+  if (!memberSnap.exists || !isPlayerRole(memberSnap.data()?.role)) {
     throw new functions.https.HttpsError(
       'permission-denied', 'Only a player in this game can redeem a card.'
     );

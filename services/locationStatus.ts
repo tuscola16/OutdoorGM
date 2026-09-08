@@ -80,7 +80,8 @@ export function unaccountedPlayers(
 ): UnaccountedPlayer[] {
   const result: UnaccountedPlayer[] = [];
   for (const m of members) {
-    if (m.role === 'gm' || m.out) continue;
+    // #109: crew are not tracked at all, so they are not 'missing a signal'.
+    if (m.role !== 'player' || m.out) continue;
     if (m.sos && !m.sosAckAt) {
       result.push({ userId: m.userId, displayName: m.displayName, reason: 'sos' });
       continue;

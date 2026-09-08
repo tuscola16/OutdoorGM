@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { writeGameSummary } from './summary';
 
 /**
@@ -79,7 +80,7 @@ export const cleanupRationPhotosOnGameEnd = functions.firestore
         const members = await gameRef.collection('members').get();
         const living = members.docs
           .map((d) => ({ userId: d.id, ...(d.data() as { role?: string; out?: boolean; displayName?: string }) }))
-          .filter((m) => m.role !== 'gm' && !m.out);
+          .filter((m) => isPlayerRole(m.role) && !m.out);
         if (living.length === 1) {
           winnerId = living[0].userId;
           winnerName = living[0].displayName ?? null;

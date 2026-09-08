@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { sendClassPush, type PushRecipient } from './notifications';
 
 // Reliable ration-window-open push (ROADMAP #72). The client schedules a *local*
@@ -90,7 +91,7 @@ async function getLivingPlayerRecipients(
   const snap = await db.collection('games').doc(gameId).collection('members').get();
   return snap.docs
     .map((d) => d.data())
-    .filter((m) => m.role !== 'gm' && !m.out && !!m.fcmToken)
+    .filter((m) => isPlayerRole(m.role) && !m.out && !!m.fcmToken)
     .map((m) => ({
       fcmToken: m.fcmToken as string,
       mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,

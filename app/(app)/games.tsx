@@ -67,6 +67,9 @@ export default function GamesScreen() {
   function openGame(entry: GameEntry) {
     if (entry.role === 'gm') {
       router.push(`/(app)/gm/${entry.game.id}`);
+    } else if (entry.role === 'crew') {
+      // #109: crew get the run sheet and nothing else — no map, no runbook, no roster.
+      router.push(`/(app)/crew/${entry.game.id}`);
     } else {
       router.push({ pathname: '/(app)/player/game', params: { gameId: entry.game.id } });
     }

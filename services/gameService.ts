@@ -35,6 +35,7 @@ import {
   type FsTimestamp,
   type ScheduledEvent,
   type ScheduledActionType,
+  type UserRole,
 } from '@/types';
 
 /**
@@ -581,10 +582,10 @@ export async function joinGameByCode(
   code: string,
   displayName: string,
   fcmToken?: string
-): Promise<{ gameId: string; role: 'player' | 'gm' }> {
+): Promise<{ gameId: string; role: UserRole }> {
   const callable = httpsCallable(functions, 'joinGameByCode');
   const res = await callable({ code, displayName, fcmToken: fcmToken ?? null });
-  return res.data as { gameId: string; role: 'player' | 'gm' };
+  return res.data as { gameId: string; role: UserRole };
 }
 
 export async function updateFcmToken(gameId: string, userId: string, fcmToken: string): Promise<void> {
@@ -593,7 +594,8 @@ export async function updateFcmToken(gameId: string, userId: string, fcmToken: s
 
 export interface MyGameEntry {
   game: Game;
-  role: 'player' | 'gm';
+  /** #109: may be  — never-playing help who get the run sheet, not the game. */
+  role: UserRole;
   /** Whether this user has archived the game from their own list. */
   archived: boolean;
 }
@@ -624,7 +626,7 @@ export async function getMyGames(userId: string): Promise<MyGameEntry[]> {
         if (gameSnap.data()?.deletedAt) return null;
         return {
           game: { id: gameSnap.id, ...gameSnap.data() } as Game,
-          role: memberDoc.data().role as 'player' | 'gm',
+          role: memberDoc.data().role as UserRole,
           archived: memberDoc.data().archived === true,
         };
       } catch (err) {
@@ -1088,6 +1090,13 @@ export async function deleteAccount(userId: string, password: string): Promise<v
   await current.delete();
 }
 
+/**
+ * Promote or demote between player and GM.
+ *
+ * Deliberately still narrowed to those two (#109): `crew` is not a state you toggle a
+ * member into — it is who joined with the crew code, and turning a player into crew
+ * mid-game would silently take them out of the running.
+ */
 export async function updateMemberRole(
   gameId: string,
   userId: string,
@@ -1109,6 +1118,29 @@ export async function setMemberDistrict(
   await updateDoc(doc(db, Collections.GAMES, gameId, Collections.MEMBERS, userId), {
       district: trimmed === '' ? deleteField() : trimmed,
     });
+}
+
+/**
+ * #109: a crew member ticks their own run-sheet row off.
+ *
+ * **`firedAt` and `doneAt` are different facts.** The run sheet fires automatically and
+ * nobody confirms the physical action happened — a voucher site is "live" in the app the
+ * moment its announcement goes out, whether or not anyone is standing at it. Day 1's
+ * voucher sites 3, 4 and 5 never opened in the woods, and nothing in the app would have
+ * said so.
+ *
+ * Writes only the three `done*` fields; `firestore.rules` refuses anything else from a crew
+ * member, and refuses even these on a row that is not assigned to them.
+ */
+export async function markRunSheetRowDone(
+  gameId: string,
+  eventId: string,
+  by: { userId: string; displayName: string }
+): Promise<void> {
+  await updateDoc(
+    doc(db, Collections.GAMES, gameId, Collections.SCHEDULED_EVENTS, eventId),
+    { doneAt: serverTimestamp(), doneBy: by.userId, doneByName: by.displayName }
+  );
 }
 
 /**

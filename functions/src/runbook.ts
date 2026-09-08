@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { sendClassPush, type NotificationClass, type PushRecipient } from './notifications';
 import { projectMarker } from './markers';
 import type { CheckpointDoc } from './markers';
@@ -105,7 +106,7 @@ export const fireRunbookEntry = functions.https.onCall(async (data, context) => 
   const membersSnap = await gameRef.collection('members').get();
   const livingPlayers = membersSnap.docs
     .map((d) => ({ id: d.id, data: d.data() as admin.firestore.DocumentData }))
-    .filter((m) => m.data.role !== 'gm' && !m.data.out);
+    .filter((m) => isPlayerRole(m.data.role) && !m.data.out);
 
   // #80: an entry targeted at specific players is the default recipient set — the GM only
   // has to pick targets when they want to narrow it further for this one firing.

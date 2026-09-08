@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { sendClassPush, type PushRecipient } from './notifications';
 import { projectMarker, resolveRevealAudience, CheckpointDoc } from './markers';
 
@@ -208,7 +209,7 @@ async function getLivingPlayerRecipients(
   const snap = await db.collection('games').doc(gameId).collection('members').get();
   return snap.docs
     .map((d) => d.data())
-    .filter((m) => m.role !== 'gm' && !m.out && !!m.fcmToken)
+    .filter((m) => isPlayerRole(m.role) && !m.out && !!m.fcmToken)
     .map((m) => ({
       fcmToken: m.fcmToken as string,
       mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,
@@ -250,5 +251,6 @@ async function countLivingPlayers(
   gameId: string
 ): Promise<number> {
   const snap = await db.collection('games').doc(gameId).collection('members').get();
-  return snap.docs.map((d) => d.data()).filter((m) => m.role !== 'gm' && !m.out).length;
+  // #109: tributes, not "everyone who isn't a GM" — crew would inflate the toll.
+  return snap.docs.map((d) => d.data()).filter((m) => isPlayerRole(m.role) && !m.out).length;
 }

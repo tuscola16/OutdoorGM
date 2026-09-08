@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { requiredRationCount } from './obligations';
 
 // Auto-starvation sweep (ROADMAP #11). At each ration-interval boundary, a living player
@@ -75,7 +76,10 @@ export const starvationSweep = functions.pubsub.schedule('every 1 minutes').onRu
       const membersSnap = await gameDoc.ref.collection('members').get();
       const living = membersSnap.docs
         .map((d) => ({ id: d.id, role: d.data().role as string | undefined, out: !!d.data().out }))
-        .filter((m) => m.role !== 'gm' && !m.out);
+        // #109: **crew must never be swept.** They do not eat — `submitRation` refuses
+        // them — so an inverted GM check here would auto-eliminate every helper at the
+        // first interval boundary of any game running `starvationMode: 'auto'`.
+        .filter((m) => isPlayerRole(m.role) && !m.out);
       if (living.length === 0) return;
 
       await Promise.all(

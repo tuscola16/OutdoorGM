@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { sendClassPush, type NotificationClass, type PushRecipient } from './notifications';
 import { sendArrivalSMS, TWILIO_SECRETS } from './sms';
 import { projectMarker } from './markers';
@@ -672,7 +673,9 @@ export const onLocationUpdate = functions
     // Skip if the player is a GM (GMs don't trigger checkpoint arrivals). The member doc is
     // cached (#16); the mutable `outOfBounds` field is written through below.
     const member = await getMemberCached(gameId, userId);
-    if (!member || member.role === 'gm') return;
+    // #109: only a tribute trips a checkpoint. Crew walk the arena all day setting up
+    // voucher sites — inverting the GM check would have fired every trap under them.
+    if (!member || !isPlayerRole(member.role)) return;
     const playerFcmToken = member.fcmToken;
     const crossingDistrict = member.district;
 
@@ -1395,7 +1398,7 @@ export const onLocationUpdate = functions
     const allPlayerRecipients: PushRecipient[] = needsAllPlayers
       ? (await admin.firestore().collection('games').doc(gameId).collection('members').get()).docs
           .map((d) => d.data())
-          .filter((m) => m.role !== 'gm' && !m.out && !!m.fcmToken)
+          .filter((m) => isPlayerRole(m.role) && !m.out && !!m.fcmToken)
           .map((m) => ({
             fcmToken: m.fcmToken as string,
             mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,

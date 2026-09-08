@@ -91,6 +91,9 @@ export default function JoinScreen() {
       const { gameId, role } = await joinGameByCode(code.trim(), displayName.trim(), fcmToken ?? undefined);
       if (role === 'gm') {
         router.replace(`/(app)/gm/${gameId}`);
+      } else if (role === 'crew') {
+        // #109: the crew code drops you on the run sheet, not into the game.
+        router.replace(`/(app)/crew/${gameId}`);
       } else {
         router.replace({ pathname: '/(app)/player/game', params: { gameId } });
       }

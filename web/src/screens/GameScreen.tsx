@@ -436,6 +436,7 @@ export function GameScreen() {
         <CodesModal
           playerCode={game?.playerCode ?? ''}
           gmCode={game?.gmCode ?? ''}
+          crewCode={game?.crewCode}
           onClose={() => setShowCodes(false)}
         />
       )}
@@ -2021,7 +2022,7 @@ function MediaSection({ media, gameId, gmUid }: { media: Game['media'] | null | 
 
 // --- Shared modals ---
 
-function CodesModal({ playerCode, gmCode, onClose }: { playerCode: string; gmCode: string; onClose: () => void }) {
+function CodesModal({ playerCode, gmCode, crewCode, onClose }: { playerCode: string; gmCode: string; crewCode?: string; onClose: () => void }) {
   return (
     <Modal title="Game Codes" onClose={onClose}>
       <p style={{ margin: 0, color: 'var(--text-secondary)', fontSize: 14 }}>
@@ -2038,6 +2039,21 @@ function CodesModal({ playerCode, gmCode, onClose }: { playerCode: string; gmCod
         <CopyableCode code={gmCode} />
         <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>Co-GMs join — they see everything</div>
       </div>
+      {/*
+        #109: the third code. On Day 1 the crew joined with the GM code, which handed each
+        of them elimination, fireRunbookEntry and every trap in the game so they could run
+        a voucher site. Only rendered when the game has one — games created before #109
+        have no crewCode and the card would be a dead offer.
+      */}
+      {crewCode && (
+        <div className="card" style={{ background: 'var(--surface-elevated)' }}>
+          <div style={{ fontSize: 11, color: 'var(--text-secondary)', fontWeight: 700, letterSpacing: 1 }}>CREW CODE</div>
+          <CopyableCode code={crewCode} />
+          <div style={{ fontSize: 12, color: 'var(--text-secondary)' }}>
+            Helpers join — they get the run sheet only. No map, no roster, no runbook.
+          </div>
+        </div>
+      )}
       <button className="btn btn--ghost btn--block" onClick={onClose}>Close</button>
     </Modal>
   );

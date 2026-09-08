@@ -267,6 +267,9 @@ export function RunbookScreen() {
 
       {showScheduled && (
         <ScheduledAnnouncementsModal
+          crew={members
+            .filter((m) => m.role === 'crew')
+            .map((m) => ({ userId: m.userId, displayName: m.displayName }))}
           gameId={gameId!}
           events={announcements}
           checkpoints={checkpoints}
@@ -303,11 +306,13 @@ const keyForScheduled = (ev: ScheduledEvent): ScheduledKey =>
   ev.template === 'player-count' ? 'player-count' : (ev.type as ScheduledKey);
 
 function ScheduledAnnouncementsModal({
-  gameId, events, checkpoints, onClose,
+  gameId, events, checkpoints, crew, onClose,
 }: {
   gameId: string;
   events: ScheduledEvent[];
   checkpoints: Checkpoint[];
+  /** #109: crew who can be made responsible for a row and tick it off. */
+  crew: { userId: string; displayName: string }[];
   onClose: () => void;
 }) {
   const [editId, setEditId] = useState<string | null>(null);
@@ -321,6 +326,25 @@ function ScheduledAnnouncementsModal({
   const [voucherCpId, setVoucherCpId] = useState<string>(checkpoints[0]?.id ?? '');
   const [voucherOpen, setVoucherOpen] = useState('60');
   const [voucherClose, setVoucherClose] = useState('120');
+
+  /**
+   * #109: make a crew member responsible for a row.
+   *
+   * This is the workbook's "Responsible Party" column, and it is what turns its separate
+   * "Gus-only Cadence" tab into a filter rather than a second document to keep in step.
+   * Only the assignee may tick the row off (firestore.rules).
+   */
+  async function assign(ev: ScheduledEvent, userId: string) {
+    const member = crew.find((c) => c.userId === userId);
+    try {
+      await updateScheduledEvent(gameId, ev.id, {
+        assigneeId: member?.userId ?? null,
+        assigneeName: member?.displayName ?? null,
+      });
+    } catch (err) {
+      window.alert(friendlyError(err));
+    }
+  }
 
   /** #44: scaffold open/close/announce rows for a time-windowed voucher checkpoint (paper/
    * in-person — the app mints nothing). Ordinary, editable run-sheet rows over addScheduledEvent. */
@@ -425,7 +449,32 @@ function ScheduledAnnouncementsModal({
                   +{ev.offsetMinutes ?? 0} min · {a.label}{fired ? ' · fired' : ''}
                 </div>
                 <div style={{ fontSize: 12, color: 'var(--text-secondary)', overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{summary(ev)}</div>
+                {/*
+                  #109: `fired` and `done` are different facts, so they are shown apart.
+                  The run sheet fires on its own and nobody confirms the physical action
+                  happened — Day 1's voucher sites 3, 4 and 5 "opened" here and never
+                  opened in the woods.
+                */}
+                {ev.doneAt && (
+                  <div style={{ fontSize: 12, color: 'var(--success)' }}>
+                    ✅ done by {ev.doneByName ?? 'crew'}
+                  </div>
+                )}
               </div>
+              {crew.length > 0 && (
+                <select
+                  className="input"
+                  style={{ width: 130, padding: '4px 6px', fontSize: 12 }}
+                  value={ev.assigneeId ?? ''}
+                  title="Who is responsible for this row"
+                  onChange={(e) => assign(ev, e.target.value)}
+                >
+                  <option value="">Unassigned</option>
+                  {crew.map((c) => (
+                    <option key={c.userId} value={c.userId}>{c.displayName}</option>
+                  ))}
+                </select>
+              )}
               <button className="btn btn--ghost" style={{ padding: '4px 8px', fontSize: 12 }} onClick={() => editExisting(ev)}>Edit</button>
               <button className="btn btn--ghost" style={{ padding: '4px 8px', fontSize: 12, color: 'var(--danger)' }} onClick={() => remove(ev)}>Delete</button>
             </div>

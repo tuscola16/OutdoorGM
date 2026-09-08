@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { randomInt } from 'crypto';
 
 // Code alphabet excludes 0/O/1/I/L to avoid confusion when read aloud.
@@ -83,23 +84,35 @@ async function enforceJoinRateLimit(
   }
 }
 
-/** Generate a playerCode/gmCode pair that isn't currently in use by an active game. */
+/**
+ * Generate the join codes for a new game — none of them currently in use by an active game.
+ *
+ * #109 adds `crewCode`, the third: never-playing crew who hold the run sheet. It is
+ * generated for every game whether or not the GM ever hands it out, so adding crew mid-setup
+ * needs no migration.
+ */
 async function generateUniqueCodes(
   db: admin.firestore.Firestore
-): Promise<{ playerCode: string; gmCode: string }> {
+): Promise<{ playerCode: string; gmCode: string; crewCode: string }> {
   for (let attempt = 0; attempt < 8; attempt++) {
     const playerCode = generateCode();
     const gmCode = generateCode();
-    if (playerCode === gmCode) continue;
+    const crewCode = generateCode();
+    // All three must differ — a collision would silently give one role another's access,
+    // and the player/GM pair already guarded against exactly that.
+    if (new Set([playerCode, gmCode, crewCode]).size !== 3) continue;
 
-    const [playerHit, gmHit] = await Promise.all([
+    const codes = [playerCode, gmCode, crewCode];
+    const [playerHit, gmHit, crewHit] = await Promise.all([
       db.collection('games').where('status', '==', 'active')
-        .where('playerCode', 'in', [playerCode, gmCode]).limit(1).get(),
+        .where('playerCode', 'in', codes).limit(1).get(),
       db.collection('games').where('status', '==', 'active')
-        .where('gmCode', 'in', [playerCode, gmCode]).limit(1).get(),
+        .where('gmCode', 'in', codes).limit(1).get(),
+      db.collection('games').where('status', '==', 'active')
+        .where('crewCode', 'in', codes).limit(1).get(),
     ]);
-    if (playerHit.empty && gmHit.empty) {
-      return { playerCode, gmCode };
+    if (playerHit.empty && gmHit.empty && crewHit.empty) {
+      return { playerCode, gmCode, crewCode };
     }
   }
   throw new functions.https.HttpsError('internal', 'Could not allocate a unique game code. Try again.');
@@ -125,7 +138,7 @@ export const createGame = functions.https.onCall(async (data, context) => {
   }
 
   const db = admin.firestore();
-  const { playerCode, gmCode } = await generateUniqueCodes(db);
+  const { playerCode, gmCode, crewCode } = await generateUniqueCodes(db);
 
   const gameRef = db.collection('games').doc();
   const memberRef = gameRef.collection('members').doc(uid);
@@ -144,6 +157,7 @@ export const createGame = functions.https.onCall(async (data, context) => {
     name,
     playerCode,
     gmCode,
+    crewCode, // #109: the third code — never-playing crew. Generated always, handed out rarely.
     creatorId: uid,
     status: 'active',
     phase: 'setup',
@@ -253,7 +267,7 @@ export const cloneGame = functions.https.onCall(async (data, context) => {
     srcRef.collection('rules').get(),
   ]);
 
-  const { playerCode, gmCode } = await generateUniqueCodes(db);
+  const { playerCode, gmCode, crewCode } = await generateUniqueCodes(db);
   const now = admin.firestore.FieldValue.serverTimestamp();
   const newRef = db.collection('games').doc();
 
@@ -262,6 +276,7 @@ export const cloneGame = functions.https.onCall(async (data, context) => {
     name,
     playerCode,
     gmCode,
+    crewCode,
     creatorId: uid,
     status: 'active',
     phase: 'setup',
@@ -356,8 +371,8 @@ export const joinGameByCode = functions.https.onCall(async (data, context) => {
   // Throttle before doing any lookup work, so code-guessing is capped per caller (#26).
   await enforceJoinRateLimit(db, uid);
 
-  // Resolve the code to a game + role.
-  let role: 'player' | 'gm' | null = null;
+  // Resolve the code to a game + role. #109 adds `crew` as a third code.
+  let role: 'player' | 'gm' | 'crew' | null = null;
   let gameId: string | null = null;
   let gameData: admin.firestore.DocumentData | null = null;
 
@@ -374,6 +389,14 @@ export const joinGameByCode = functions.https.onCall(async (data, context) => {
       role = 'gm';
       gameId = gmSnap.docs[0].id;
       gameData = gmSnap.docs[0].data();
+    } else {
+      const crewSnap = await db.collection('games')
+        .where('crewCode', '==', code).where('status', '==', 'active').limit(1).get();
+      if (!crewSnap.empty) {
+        role = 'crew';
+        gameId = crewSnap.docs[0].id;
+        gameData = crewSnap.docs[0].data();
+      }
     }
   }
 
@@ -386,8 +409,11 @@ export const joinGameByCode = functions.https.onCall(async (data, context) => {
 
   // #27 Late-join lock: once a game has left the lobby, a brand-new *player* join is
   // refused — an eliminated player can't slip back under a fresh name, and a stranger
-  // can't wander into a live game. Two carve-outs preserved: co-GMs (role 'gm' via the
-  // gmCode) may join in any phase, and an existing member reconnecting is always allowed.
+  // can't wander into a live game. Three carve-outs: co-GMs (role 'gm' via the gmCode) may
+  // join in any phase, an existing member reconnecting is always allowed, and — #109 —
+  // **crew may join at any point too**. The lock exists to stop someone re-entering the
+  // *game*; crew are never in it, and a helper turning up late to run a voucher site is
+  // the ordinary case rather than the abuse.
   if (role === 'player' && !existing.exists) {
     const phase = gameData.phase ?? (gameData.status === 'ended' ? 'results' : 'play');
     if (phase !== 'lobby') {
@@ -629,7 +655,8 @@ export const resetPracticeGame = functions.https.onCall(async (data, context) =>
   const writes: { ref: FirebaseFirestore.DocumentReference; data: Record<string, unknown> }[] = [];
   for (const d of eventsSnap.docs) writes.push({ ref: d.ref, data: { firedAt: null } });
   for (const d of membersSnap.docs) {
-    if (d.data().role === 'gm') continue;
+    // #109: crew are never 'out', so reviving them would write meaningless fields.
+    if (!isPlayerRole(d.data().role)) continue;
     writes.push({
       ref: d.ref,
       data: {
@@ -712,7 +739,9 @@ export const transferGmOrEndGame = functions.https.onCall(async (_data, context)
 
       // Longest-tenured active (non-out) player; missing joinedAt sorts last.
       const activePlayers = others
-        .filter((d) => d.data().role !== 'gm' && d.data().out !== true)
+        // #109: a player, not crew — auto-promoting crew would hand them the whole
+        // console, which is exactly what the role exists to avoid.
+        .filter((d) => isPlayerRole(d.data().role) && d.data().out !== true)
         .sort((a, b) => {
           const am = a.data().joinedAt?.toMillis?.() ?? Infinity;
           const bm = b.data().joinedAt?.toMillis?.() ?? Infinity;

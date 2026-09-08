@@ -20,6 +20,32 @@ service cloud.firestore {
         && get(memberPath(gameId)).data.role == 'gm';
     }
 
+    /**
+     * #109: never-playing crew — present from `setup`, holding the run sheet, not the map.
+     *
+     * They are **not** GMs (no elimination, no `fireRunbookEntry`, no runbook, no
+     * checkpoints, no locations) and **not** players (not tracked, not fed, not counted
+     * alive, invisible to winner detection). On Day 1 the crew were in the app *as GMs*,
+     * which handed each of them the entire console — including every trap in the game —
+     * to run a voucher site.
+     *
+     * Note what this predicate is NOT used for: `isGameMember` still admits crew, and every
+     * rule below that grants a member something a crew member must not have has been
+     * changed to say so explicitly. The audit is in the rules, not in this helper.
+     */
+    function isGameCrew(gameId) {
+      return isSignedIn()
+        && exists(memberPath(gameId))
+        && get(memberPath(gameId)).data.role == 'crew';
+    }
+
+    /** A member who is actually playing. Never `role != 'gm'` — that admits crew (#109). */
+    function isGamePlayer(gameId) {
+      return isSignedIn()
+        && exists(memberPath(gameId))
+        && get(memberPath(gameId)).data.get('role', 'player') == 'player';
+    }
+
     // Resolve a game's phase the same way the clients' gamePhase() helper does:
     // honor an explicit `phase`, else default a legacy (no-phase) game to `results`
     // once ended and `play` while still active. Used to delete-lock member docs
@@ -164,8 +190,11 @@ service cloud.firestore {
       // The secret payloads are NOT exposed: effects, hazards, boons, timed triggers and
       // queue slots all live in `runbook` below, which stays GM-only. A player learns
       // where something is, never what happens there.
+      // #109: **players and GMs, not crew.** The read exists so a player's device can arm
+      // its OS geofences; crew arm none, and handing them every objective's coordinates is
+      // the opposite of what a role that exists to *reduce* access should do.
       match /checkpoints/{checkpointId} {
-        allow read: if isGameMember(gameId);
+        allow read: if isGamePlayer(gameId) || isGameGM(gameId);
         allow write: if isGameGM(gameId);
       }
 
@@ -264,11 +293,13 @@ service cloud.firestore {
       match /locations/{userId} {
         allow read: if isGameGM(gameId)
           || (isSignedIn() && request.auth.uid == userId)
-          || (isGameMember(gameId) && gamePhase(gameId) == 'cleanup')
+          // #109: a *player*, not any member — crew never see the field, even in cleanup.
+          || (isGamePlayer(gameId) && gamePhase(gameId) == 'cleanup')
           || isSpectator(gameId);
+        // #109: only a player uploads a position. Crew are not tracked at all.
         allow create, update: if isSignedIn()
           && request.auth.uid == userId
-          && isGameMember(gameId)
+          && isGamePlayer(gameId)
           && request.resource.data.userId == userId
           && request.resource.data.latitude is number
           && request.resource.data.longitude is number
@@ -313,11 +344,29 @@ service cloud.firestore {
               && request.resource.data.dismissedBy.hasOnly(resource.data.get('dismissedBy', []).concat([request.auth.uid])));
       }
 
-      // Run-sheet (#11) — GM-authored timed actions. GM read/write; players never
-      // read it (they only see the broadcasts it produces). Cloud Functions (admin
-      // SDK) stamp firedAt + execute actions, bypassing rules.
+      // Run-sheet (#11) — GM-authored timed actions. Players never read it (they only
+      // see the broadcasts it produces). Cloud Functions (admin SDK) stamp firedAt +
+      // execute actions, bypassing rules.
+      //
+      // #109: **crew read it, and tick their own rows off.** This is the whole reason the
+      // role exists — the workbook has an entire tab ("Gus-only Cadence") that is nothing
+      // but this list filtered to one person, and the main cadence tab splits rows between
+      // two names in a "Responsible Party" column. Crew read every row rather than only
+      // their own, because a run sheet is a shared schedule: knowing a voucher site opens
+      // at +90 is how you know when to be somewhere else.
+      //
+      // Their write is deliberately the narrowest in this file: **only the three `done*`
+      // fields, and only on a row assigned to them.** Everything that decides what fires
+      // and when — type, message, offset, checkpoint, and `firedAt` itself — is pinned, so
+      // a crew member can record that they did a thing and cannot change what the thing is.
       match /scheduledEvents/{eventId} {
-        allow read, write: if isGameGM(gameId);
+        allow read: if isGameGM(gameId) || isGameCrew(gameId);
+        allow write: if isGameGM(gameId);
+        allow update: if isGameCrew(gameId)
+          && resource.data.get('assigneeId', '') == request.auth.uid
+          && request.resource.data.diff(resource.data).affectedKeys()
+               .hasOnly(['doneAt', 'doneBy', 'doneByName'])
+          && request.resource.data.get('doneBy', request.auth.uid) == request.auth.uid;
       }
 
       // Rations — submissions are now created **only** by the `submitRation` Cloud
@@ -443,8 +492,10 @@ service cloud.firestore {
       // sees: names (plus an SOS flag, and post-game survival times). Written only by the
       // roster Cloud Function (admin SDK); a client can never write it, which is what makes
       // "elimination removes the row" a real guarantee rather than a UI convention.
+      // #109: players and GMs. Crew are neither in this list nor readers of it — who is
+      // still alive is a fact about the game they are running, not playing.
       match /roster/{rosterId} {
-        allow read: if isGameMember(gameId);
+        allow read: if isGamePlayer(gameId) || isGameGM(gameId);
         allow write: if false;
       }
 

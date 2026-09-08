@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { sendClassPush } from './notifications';
 
 /**
@@ -82,8 +83,9 @@ export const armPlayerTrap = functions.https.onCall(async (data, context) => {
 
   const member = memberSnap.exists ? memberSnap.data() ?? {} : null;
   if (!member) throw new functions.https.HttpsError('permission-denied', 'You are not in this game.');
-  if (member.role === 'gm') {
-    throw new functions.https.HttpsError('failed-precondition', 'Trap kits are armed by players, not GMs.');
+  // #109: players only. Crew put the cards in the field; they do not arm them.
+  if (!isPlayerRole(member.role)) {
+    throw new functions.https.HttpsError('failed-precondition', 'Trap kits are armed by players.');
   }
   if (member.out === true) {
     throw new functions.https.HttpsError('failed-precondition', 'You are out of the game.');

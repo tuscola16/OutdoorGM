@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { sendClassPush, type NotificationClass, type PushRecipient } from './notifications';
 
 // #69: push player-facing broadcasts to closed/backgrounded phones.
@@ -74,7 +75,7 @@ export const onBroadcastCreate = functions.firestore
       const all = await membersCol.get();
       recipients = all.docs
         .map((d) => d.data())
-        .filter((m) => m.role !== 'gm' && !m.out && !!m.fcmToken)
+        .filter((m) => isPlayerRole(m.role) && !m.out && !!m.fcmToken)
         .map((m) => ({
           fcmToken: m.fcmToken as string,
           mutedNotifications: (m.mutedNotifications as string[] | undefined) ?? null,

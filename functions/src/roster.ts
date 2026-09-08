@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole, isGmRole, isCrewRole } from './roles';
 
 /**
  * The player-readable roster projection (ROADMAP #88).
@@ -99,10 +100,10 @@ async function recordPlayerRun(
   }
 
   // Freeze the run when they're no longer a living player and we haven't already.
-  const stopped = member.role === 'gm' || member.out === true;
+  const stopped = !isPlayerRole(member.role) || member.out === true;
   const wasPlayer = member.everPlayer === true || member.role === 'player';
   if (stopped && wasPlayer && member.playerRun == null) {
-    const ended: PlayerRunEnd = member.role === 'gm' ? 'promoted' : causeToEnd(member.cause);
+    const ended: PlayerRunEnd = isGmRole(member.role) ? 'promoted' : causeToEnd(member.cause);
     // A promotion has no `outAt` of its own, so the run is measured to *now*. An
     // elimination has one and uses it, which is what makes the two comparable.
     const endTs = member.out && member.outAt ? member.outAt : admin.firestore.Timestamp.now();
@@ -156,9 +157,10 @@ export async function projectRoster(
   // rather than erasing the run they earned. During play they're excluded either way, since
   // a GM is not a living player. Members with neither flag are pre-#91 and read by role,
   // which is exactly the old behavior.
-  const players = members.filter((m) => m.role !== 'gm' || m.everPlayer === true);
+  // #109: crew are never in the roster — they are not playing, in either mode.
+  const players = members.filter((m) => !isCrewRole(m.role) && (isPlayerRole(m.role) || m.everPlayer === true));
   const wanted = players.filter((m) => {
-    if (!listEveryone) return m.role !== 'gm' && !m.out;
+    if (!listEveryone) return isPlayerRole(m.role) && !m.out;
     return true;
   });
 

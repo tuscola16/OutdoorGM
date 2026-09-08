@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { satisfyRationObligations, requiredRationCount } from './obligations';
 
 // Server-authoritative ration submission (ROADMAP #68). Moving the submission behind a
@@ -37,7 +38,9 @@ export const submitRation = functions.https.onCall(async (data, context) => {
 
   // The caller must be a non-GM member of a game that's in play.
   const memberSnap = await gameRef.collection('members').doc(uid).get();
-  if (!memberSnap.exists || memberSnap.data()?.role === 'gm') {
+  // #109: crew do not eat. They are not in the game, so a ration from one is nonsense
+  // the GM would have to review — and it would count toward the supply forecast.
+  if (!memberSnap.exists || !isPlayerRole(memberSnap.data()?.role)) {
     throw new functions.https.HttpsError('permission-denied', 'Only a player in this game can submit a ration.');
   }
   const member = memberSnap.data() as admin.firestore.DocumentData;

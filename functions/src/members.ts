@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { isPlayerRole } from './roles';
 import { sendPushToTokens, sendClassPush } from './notifications';
 import { sendArrivalSMS, TWILIO_SECRETS } from './sms';
 
@@ -47,7 +48,8 @@ export const onMemberWrite = functions
 
     const gameRef = admin.firestore().collection('games').doc(gameId);
 
-    if (rose(before, after, 'out') && after.role !== 'gm') {
+    // #109: only a tribute's death is announced. Crew are not in the game.
+    if (rose(before, after, 'out') && isPlayerRole(after.role)) {
       await handleDeath(gameRef, after);
     }
 
@@ -67,7 +69,7 @@ async function handleDeath(
   const membersSnap = await gameRef.collection('members').get();
   const livingNonGm = membersSnap.docs
     .map((d) => d.data() as MemberData)
-    .filter((m) => m.role !== 'gm' && !m.out);
+    .filter((m) => isPlayerRole(m.role) && !m.out);
   const livingCount = livingNonGm.length;
 
   // #26 Idempotency invariant: onWrite can be retried after a partial run, so the
@@ -129,7 +131,7 @@ async function handleDeath(
     const living = mSnap.docs
       // Keep the doc id — it IS the userId, and we stamp it as the winner below (#81).
       .map((d) => ({ ...(d.data() as MemberData), userId: (d.data() as MemberData).userId ?? d.id }))
-      .filter((m) => m.role !== 'gm' && !m.out);
+      .filter((m) => isPlayerRole(m.role) && !m.out);
 
     // Re-check the threshold with fresh data (another death may have landed).
     if (threshold === 'one' && living.length > 1) return false;
@@ -208,7 +210,7 @@ async function handleSos(
   // Never echo the alert back to the sender — a dead player raising their own SOS should not
   // get their own push. Identified by uid, since the doc id IS the uid.
   const deadPlayers = members.filter(
-    (m) => m.role !== 'gm' && m.out === true && m.userId !== player.userId
+    (m) => isPlayerRole(m.role) && m.out === true && m.userId !== player.userId
   );
 
   // #87: SOS is deliberately still `sendPushToTokens`, not `sendClassPush`. A safety alert
