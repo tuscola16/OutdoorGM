@@ -26,13 +26,16 @@ detail in git + the README) rather than being renumbered.
 > emulator — see #109's note, which is the one item in the tier that genuinely wants it.
 
 **Open work, in one place.** Everything below is either a **field measurement** (which needs a
-game, not a keyboard), the **deploy + first-run verification**, or the **#86 spike**:
+game, not a keyboard), the **deploy + first-run verification**, the **#86 spike**, or **#117**, the
+first new build queued behind all of that:
 
 - the deploy and first-run pass below — the only thing standing between all of this and a game;
 - the field measurements under **#82** (gate constants) and **#100** (step length, fix-gap length),
   both of which come out of one captured game for free;
 - **#86**, whose OTA question is now answered (see the item) and which is therefore smaller than
   it was;
+- **#117**, the GM edit interface redesign — design received 2026-09-09, `web/` only, queued
+  deliberately behind the deploy and one real game;
 - the deferred public-launch gating (**#46**/**#47**), parked.
 
 Tier 11 is closed and **#57** per-GM teams is dropped.
@@ -496,6 +499,230 @@ its real cost: the schema becomes an API contract with old binaries in the field
 
 ---
 
+## Next after the deploy — #117, the GM edit interface
+
+**117. The GM edit view — storylines, a timeline and an inline-edit table.** *Design received
+2026-09-09; `web/` only; nothing built.* Replaces the current split between the **setup screen's
+checkpoint modal** and the **separate `/runbook` page** with one GM edit view: a header tab group
+over the same data, no modals in either tab.
+
+**Design source.** `context/GM redesign/design_handoff_gm_edit_view/` — the `README.md` handoff
+(layout, tokens, interactions, copy, known layout traps), `design-reference.html` (a static 1400 px
+mock of the two views), and **`GM Edit View.dc.html`**, the full design document: eight turns of
+options, newest first, ending at turn 0 = today's two screens recreated. The canvas references a
+`support.js` that is not in the bundle, so its pan/zoom chrome is dead — **it still renders
+correctly as a static page**, every card inline, which is all a builder needs. *(An earlier bundle
+without the design document was delivered first and has been deleted — `GM redesign` is the only
+copy.)*
+
+**High fidelity**: colors, type sizes, weights, spacing and copy in the mock are final. The mock's fixed 1400 px is the frame only — in production both views are
+fluid (a `flex: 1` track beside a fixed 236 px label gutter; timeline bars positioned as
+percentages of game duration), because the GM works on anything from a 13" laptop to an external
+monitor.
+
+### The organising idea: a storyline
+
+A **storyline** is a GM-authored, user-named tag that groups the entries belonging to one piece of
+game design — "Voucher station cadence", "Cornucopia arrival order", "Gear drop locations". It is
+**orthogonal to trigger type**: an announcement, a map reveal and a timed window can carry the same
+tag, and one entry can carry several. Collapsing a finished storyline is what makes a 38-entry
+runbook navigable — which is the actual complaint the redesign answers.
+
+**Tagging is purely organisational and must never change what an entry does, when it fires, or its
+priority.** Nothing in `functions/` reads it. An entry in two storylines is one record shown twice;
+editing it in either place writes the same doc.
+
+### Two views over the same data
+
+- **Timeline (5a).** Rows are storylines; the x-axis is elapsed game time, ticked every 30 min.
+  Collapsed, a storyline is one roll-up bar ("N events · start → end"); expanded, its members
+  indent underneath as their own rows. **Actual fires are 9 px hollow rings on a sub-row under
+  each event** — hollow means it happened in the field, which is what makes plan-versus-reality
+  legible after the game. The bottom strip carries the chronology checks and the ±5/±15 min
+  "shift the whole cadence" controls.
+- **Table (7a).** No time axis; rows grouped under collapsible storyline headers. Clicking a row
+  **expands the complete edit flow inline, inside the table** — no modal, no navigation, one open
+  row at a time. Columns: EVENT / SITE / WHEN / WHO / EFFECT / P / LAST RUN.
+
+`selectedEntryId` and the collapsed-storyline set **must survive the tab switch** — switching from
+Table to Timeline with a row open lands on that event selected in the timeline.
+
+The tab set drifted across the design turns (`Plan / Map / Sites` in turn 6, `Timeline / Table /
+Map` in turn 7, plus a `Rules` tab in turn 3). **The handoff's state block is the authority**:
+`view: 'timeline' | 'table' | 'map' | 'sites'`. Only `timeline` and `table` are designed.
+
+### The sentence builder — the part that earns the rewrite
+
+Inside the expanded row, "WHAT THIS DOES" is a plain-English sentence with each variable rendered
+as a dropdown trigger:
+
+> When **[audience]** reaches **[site]** between **[start]** and **[end]**, give them a
+> **[effect]** and **[reveal clause]**.
+
+**The sentence *is* the trigger — there is no separate trigger-type control.** Changing a phrase
+changes `trigger` / `effect` / `startAt` / `endAt` underneath. This is the direct fix for "it's not
+clear which type to choose", which is the standing complaint about today's editor and the reason
+`fixed-order` / `always-on` / `timed` / `gm-prompted` keeps needing explaining.
+
+### Chronology checks — all three are 6 Sept defects
+
+These run per storyline and surface in both views. They are the reason a GM opens a storyline
+before game day, and each one is a defect that actually happened:
+
+1. **Announce-only storyline** — reveal/announcement entries for a site with nothing that makes the
+   site *do* anything. *"Stations 3, 4 and 5 were announced but have no opening row and never
+   opened in the woods."*
+2. **Reveal long before open** — a site revealed more than ~30 min before the window that makes it
+   live. *"revealed 2:12 — 78 min before it opens"*, with a one-click "Move reveal to open − 6 min".
+3. **Effect/text mismatch** — `effect.kind === 'hazard'` on a message that reads as an
+   announcement. This shipped: "South Beach Start – Fifth Arrival" was authored as a hazard and
+   **landed on a real player as damage**. Heuristic only — render a warning badge, never block the
+   save.
+
+Plus three drawn from data that already exists: **fires for nobody** (#96's inert entries),
+**overlapping radii** (two live sites whose detection circles intersect), and **never fired**
+(post-game only).
+
+### What it replaces, and what has to survive
+
+`web/src/screens/RunbookScreen.tsx` (741 lines) and `web/src/components/EntryEditor.tsx` (783) go
+away, but they carry work that must be ported into the new toolbar rather than lost: **#103's CSV
+import/export**, **#107's presets**, **#108's sponsor scaffold**, the scheduled-announcements pane
+(#61), and the **#98a filters including #96's "needs players" axis**. Checkpoint *placement* — map,
+radius, icon, visibility — is the undesigned `sites` tab; until that is designed, the setup screen's
+existing modal keeps owning it.
+
+### Decided by default (push back if wrong)
+
+- **`collapsed` is per-device, not on the doc.** The handoff puts `collapsed` on the shared
+  `Storyline` record while calling it "persisted per GM". Two GMs in one game would fight over it,
+  the way #95's seen-set would have. It goes to `localStorage`, keyed by game — see the schema.
+- **The chronology checks live in `common/`, not `web/`.** They are pure functions over entries and
+  checkpoints; the mobile GM and a future preflight both want them, and #109 is the standing
+  argument for expressing this shape of thing as a shared predicate rather than as care.
+- **The drag layer is the second half.** Move/resize/snap-to-1-min, drag-a-row-onto-a-header to
+  re-tag, and 6a's draw-on-row creation all sit on one interaction substrate; 6b's cadence builder
+  is a separate screen that does not need it. Build 7a's table with inline edit and the 5a timeline
+  read-only first, keep "+ New event" as an appended pre-filled row, then add the drag layer and
+  6a/6b once a game has actually been authored in the new UI — which is also when it becomes clear
+  whether drawing or the builder is the gesture GMs reach for.
+
+### Creating events — two flows, both from the design document
+
+`GM Edit View.dc.html` is eight turns of iteration, newest first (turn 0 is today's screens,
+recreated). Turn 6 is the creation flow and is the part "+ New event" needs:
+
+**6a — draw it on the row.** Drag a span on any lane and the event is drawn there; drag a span on a
+*storyline header* row and it joins that set. No modal — the timeline stays live behind a right
+panel headed `NEW EVENT · 1:30 → 2:00 · Top of Stonedam · esc to discard`, carrying the same
+sentence builder as 7a, the message field, and a STORYLINE pill **inherited from the row you drew
+on**. Two things below that are the reason to build this flow rather than a form:
+
+- **`FITS THE CADENCE`** — the chronology check running *at authoring time*, not just in the check
+  strip: *"Station 3 was announced at 0:17 and now opens at 1:30 — a 73 minute walk-up gap"*, with
+  `Tighten to 0:45` / `Keep 1:30`. Check #2 turned into an offer at the moment the mistake is made.
+- **`DO THE SAME FOR THE OTHERS`** — a checklist of the storyline's sibling sites with the same
+  shape pre-applied (`✓ The Docks — station 4  2:00 → 2:30`, `✓ South Beach — station 5
+  2:30 → 3:00`, `The Isolated Beach — station 1 already open`), so the button reads **"Create 3
+  events"**. Drawing one event and replicating it across the set is the actual gesture; the
+  single-event case is the degenerate one.
+
+**6b — the cadence builder.** Full-screen, **nothing saved until commit**, for authoring a whole
+set at once. Left, THE PATTERN: a name; SITES, IN ORDER (drag-reorderable, each showing its radius,
+plus "pick sites on the map"); **EACH STATION GETS** — four independent toggles (`📢 announcement
+ahead of opening −15 min`, `👁 reveal on the player map at announce`, `✨ an open window — the boon,
+30 min long`, `📢 a last call before it shuts −5 min`) with a live count *"3 of 4 on → 15 events
+across 5 sites"*; SPACING (`Every 30 min` / `Spread evenly` / **`By walk time`**) over a
+`from 0:30 → 3:00` range; and a MESSAGE TEMPLATE with `{nth}` and `{site}` placeholders, filled per
+site and editable afterwards without breaking the set.
+
+Right, **WHAT WILL BE WRITTEN** — the actual rows, grouped by site, before anything is written, with
+per-bar drag to override just one. It **clash-checks against existing entries** as it previews
+(*"3 new · 1 existing kept"*, *"existing trap 1:53 — overlaps the last 7 min"*) and surfaces a
+`ONE CLASH TO SETTLE` panel: keep both, or push the window. Commit writes the rows into the
+storyline; collapse it and the whole cadence is one bar again.
+
+> **`By walk time` needs routing.** The other two spacings are arithmetic; this one needs
+> site-to-site travel time, i.e. a Mapbox Directions or Matrix call (walking profile) at authoring
+> time. It is the only part of #117 that adds a network dependency and a per-request cost. Build
+> the two arithmetic modes first and treat walk-time as optional — the arena is small enough
+> (#82 found the furthest any player got from a checkpoint all game was **123 m**) that straight-line
+> distance over an assumed pace may be close enough to skip the API entirely.
+
+**Also in 6a, worth taking:** a `⌘K Jump to anything` affordance in the header, and the
+**silent-sites roll-up** — placed checkpoints with no runbook entry collapse to one row
+(*"Navigation only · 13 sites"*, or in 3a at Stonedam density, *"19 silent sites hidden — they have
+no behavior, so no row · show all 31 ▾"*). At 31 sites and 38 entries that roll-up is what keeps
+the lane stack readable.
+
+### The map inset — 3a's right rail
+
+3a itself is a *sites-as-rows* spine and is **not** what to build; what the handoff points at is its
+right rail, to be lifted into the timeline. A `FOLLOWS SELECTION · 250 m` map inset with `−` / `+` /
+`⤢`, re-framing to the selected event's site — the real `GameMap`, not the mock's placeholder —
+over a stack of: the selected entry's badge line, **WHAT WILL ACTUALLY HAPPEN** (the sentence
+rendered as prose: *"Between 1:48 and 3:12, a player who walks into this site loses their next
+ration. Outside the bar, the site is dead."*), a **MAKE IT** segmented control
+(`Timed bar` / `All game` / `Held by me` — "same row either way; *all game* just stretches the bar
+end to end", which is how the timeline absorbs `always-on` and `gm-prompted`), MESSAGE, a `✓ Saved`
+state, and `◂ prev row · next ▸`.
+
+That last control answers the question the two designed views leave open: **where untimed entries
+live on a time axis.** `always-on` is a bar spanning the whole clock; `gm-prompted` is "held by
+you", parked in a no-clock band until fired; `fixed-order` has no plan-time at all and shows only
+its hollow fire rings post-game. Take this from 3a rather than inventing it.
+
+### The ungrouped table — 7b
+
+The variant shown when sorting by anything other than Storyline: group headers drop, **STORYLINE
+becomes a per-row column**, and the column order changes to `WHEN / EVENT / SITE / STORYLINE /
+EFFECT / LAST RUN`. Header summary reads *"19 events · sorted by time · 3 need attention"*. 7b's
+own card is a *docked* editor (all 19 rows stay visible while one is edited) rather than 7a's
+inline expansion — **7a is the chosen one**; take only the ungrouped column layout from 7b.
+
+### Three corrections to the handoff
+
+The handoff states that "every hex value below already exists in `web/src/index.css`". Three claims
+do not hold, and building to the letter without checking would produce the wrong colors:
+
+- **`--accent`, `--moss` and `--danger-dim` do not exist.** Today's names are `--primary`,
+  `--secondary` and `--danger`.
+- **`--danger` is `#c0392b`, not the `#e8402a` the design uses for hazards** — the design uses both,
+  as `--danger` and `--danger-dim` respectively. And **`--text-muted` is `#555` here**, not the
+  `#999` the design means by it (that is `--text-secondary`).
+- **JetBrains Mono is not loaded in the web app at all.** The mock pulls it from Google Fonts;
+  `web/index.html` has no font link. The mono face is load-bearing — "scanning times down a column
+  is most of the job" — so it needs the link plus a `--mono` stack with a real fallback.
+
+Resolution: **add the design's names as new tokens alongside the mobile-mirroring ones**; do not
+re-point the existing four. `web/src/index.css` says it mirrors `constants/colors.ts`, and silently
+moving `--danger` would restyle every existing web screen.
+
+### Fixtures
+
+Every site name, message, time and fire count in the mock is real data from
+`field-data/2026-09-06-stonedam-day-2/` (game `ONF7WbsoKyXH8y3lS5l6` — 25 checkpoints, 19 entries,
+12 players, 14:55–17:55Z). Use it as the dev fixture: it contains a 5-minute window, an entry that
+never fired, an effect/text mismatch that hit a player, and a storyline whose events all land in
+the first 38 minutes — the awkward cases invented data will not produce.
+
+### Known layout traps, from building the mock
+
+1. **Never put text inside a short bar.** A 5-minute window in a 3-hour game is ~2.8% ≈ 33 px.
+   Render the bar empty and put the duration + message as a chip immediately past its right edge.
+2. **`box-sizing: border-box` plus a `min-width` on every absolutely-positioned bar**, or narrow
+   bars render their border outside the box and clip.
+3. **Give the NOW badge its own 18 px row** under the ruler; positioned over the first lane it
+   overlaps that lane's content.
+
+> **Sequencing: after the deploy and after one real game.** This is GM authoring UX, not a game-day
+> blocker, and it touches only `web/` plus one optional field and one new subcollection. Building it
+> first would mean building on top of two undeployed tiers. Waiting also means the first real game
+> tells us whether the three chronology checks catch the defects they were written from — cheaper to
+> learn before the checks are wired into two views than after.
+
+---
+
 ## Tier 11 — P3 polish *(closed)*
 
 **Built 2026-06-17** — #41 end-game phase, #42 arena overlay, #43 practice game, #44 voucher preset,
@@ -540,6 +767,10 @@ its bundle ID / SHA-1 and the Maps SDK in Cloud Console before wide release. Con
    now leaves something.
 3. **Decide on OTA.** #86's question is answered — the flag is one line and the discipline is
    "bump the version on any native change". Flipping it is a build-and-release call.
-4. **#86's remaining half**, if it still looks worth it after that: the code duplication, not the
+4. **#117, the GM edit interface.** The first new build after the backlog clears — `web/` only,
+   design in hand. Authoring the *next* game in it is the point, so it wants the game in step 2 to
+   have happened first: that run is what says whether the three chronology checks catch the
+   defects they were written from.
+5. **#86's remaining half**, if it still looks worth it after that: the code duplication, not the
    messaging problem. Read its caution about what #109 cost first.
-5. **Deferred (#46–#47)** waits for a real public-store launch.
+6. **Deferred (#46–#47)** waits for a real public-store launch.

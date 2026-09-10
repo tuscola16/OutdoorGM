@@ -2,9 +2,11 @@
 
 > ## ⚠️ 2026-09-08: everything through Tier 13 except **#86** is written
 >
-> **This file is now a record, not a specification.** Every numbered section below describes
-> something that exists in the code. The canonical schema is
-> [types/index.ts](types/index.ts) — where the two disagree, the code is right.
+> **This file is now a record, not a specification — with one exception.** Every numbered section
+> below describes something that exists in the code, **except #117** (added 2026-09-09), which is
+> the GM edit interface and is pure specification: one subcollection, one optional field, nothing
+> built. The canonical schema is [types/index.ts](types/index.ts) — where the two disagree, the
+> code is right.
 >
 > **Tier 13 added, and none of it has been deployed:** collections `obligations` (#104),
 > `items` (#105), `redemptions` (#106), `rules` (#111) and `summary` (#112); callables
@@ -1165,6 +1167,144 @@ the GM map row doubles as a retrieval list — which is precisely the purpose ru
 leaving the bag.
 
 Pinned in `firestore.rules` after `outAt` is set, so a dead player cannot rewrite who killed them.
+
+---
+
+## 117. Storylines — the GM edit interface
+
+> **Specification, not record — nothing built.** Design received 2026-09-09
+> (`context/GM redesign/design_handoff_gm_edit_view/`). [ROADMAP.md](ROADMAP.md) #117. **One new
+> subcollection and one new optional field**; everything else the two views need is already on
+> `RunbookEntry`, `Checkpoint` and `EntryTrip`. `web/` only — no `functions/` change, no mobile
+> change.
+
+### The new record
+
+```ts
+/** ROADMAP #117: a GM-authored tag grouping the entries of one piece of game design. */
+export interface Storyline {
+  id: string;
+  /** GM-authored, e.g. "Voucher station cadence". Not unique, not an identifier. */
+  name: string;
+  /** One of a fixed four, so tags stay distinguishable at a glance. */
+  color: StorylineColor;
+  /** Display order in both views. */
+  order: number;
+  createdAt: FsTimestamp;
+}
+
+export type StorylineColor = 'amber' | 'moss' | 'sky' | 'rust';
+```
+
+Stored at **`games/{gameId}/storylines/{storylineId}`**, mirroring `runbook`. `gameId` is *not* a
+field on the doc — it is the parent path, the way every other subcollection here works. The
+handoff's interface carries one, which is the shape a top-level collection would need; this is not
+one.
+
+`RunbookEntry` gains exactly one field:
+
+```ts
+  /**
+   * ROADMAP #117: storyline tags. Purely organisational — grouping and collapse in the GM
+   * edit views. Absent/empty renders under "Untagged". An entry may carry several; it then
+   * appears under each, as the same record.
+   *
+   * **Nothing server-side may read this.** It must never affect resolution, ordering or
+   * priority. If a rule ever needs to span a storyline, that is a new field, not this one.
+   */
+  storylineIds?: string[];
+```
+
+### `collapsed` is deliberately not stored here
+
+The handoff puts `collapsed: boolean` on the `Storyline` doc while describing it as "persisted per
+GM, per game". Those are incompatible: the doc is shared, and the GM team runs a web dashboard
+alongside 1–2 phones over a *shared* view (the reason #57 was dropped). One GM collapsing a
+storyline would fold it under the other's cursor mid-game.
+
+It goes to **`localStorage`**, keyed `og.storylines.collapsed.{gameId}` → `string[]`, which is the
+same call #95 made for the seen-set and for the same reason. The set is shared between the timeline
+and table tabs in memory, so a collapse in one is a collapse in the other; persistence is per
+device.
+
+### Rules
+
+`storylines` is **GM-and-crew-invisible to players, like `runbook`** — in fact strictly narrower,
+since it is authoring metadata:
+
+```
+match /games/{gameId}/storylines/{storylineId} {
+  allow read, write: if isGm(gameId);
+}
+```
+
+Read it against #109's audit note: several existing predicates read as "not a player" and would
+admit crew. Crew get the run sheet, not the runbook — and therefore not this.
+
+**The `#24` interval-config freeze does not apply.** Storylines carry no timing and no behavior, so
+tagging and re-tagging stay legal in every phase including `play` — which matters, because
+re-organising mid-game is exactly when a GM wants to collapse the parts they are done with.
+
+### Clone
+
+`cloneGame` must copy `storylines` and **remap `storylineIds`** through the same old-id → new-id
+map it already builds for checkpoints. Missing that would leave every cloned entry tagged with
+dangling ids and silently dump the whole runbook into "Untagged" — the clone is the main way a game
+gets authored (the mock's own header reads *"cloned from 6 Sept"*), so this is the path that
+matters most, not an edge case.
+
+**Symmetrically, deleting a storyline must strip its id from every member entry** rather than
+leaving dangling references. A batched write over the entries that carry it; there is no members
+array on the storyline to keep in sync, which is the point of putting membership on the entry.
+
+### CSV (#103)
+
+The runbook CSV gains a `storylines` column — **names, not ids**, semicolon-separated. Import
+resolves a name to an existing storyline case-insensitively and creates one (next free color,
+appended `order`) when it does not match. Ids would make an exported sheet unusable in the other
+direction, which is the whole reason #103 exists.
+
+### Derived, never stored
+
+Everything the views compute from the entries in a storyline:
+
+| Value | Definition |
+|---|---|
+| `span` | earliest start → latest end across members. Members with no plan-time (`always-on`, `fixed-order`, `gm-prompted`) are **excluded from the span but counted in `count`** |
+| `count` | member entries |
+| `firedCount` | members with at least one `EntryTrip`, for the hollow fire rings |
+| `issues` | the chronology checks below |
+
+### Chronology checks — `common/`, not `web/`
+
+Pure functions over `RunbookEntry[]` + `Checkpoint[]` (+ `EntryTrip[]` for the post-game two).
+`common/storylineChecks.ts`, alongside `pointInBoundary` and `validateGameConfig`, because the
+mobile GM and any future preflight want the same answers and #109 is the standing argument for
+making this shape of thing a shared predicate rather than a per-surface habit.
+
+Every check is **advisory** — a badge, never a blocked save. Three of them are heuristics over
+free text and coordinates; a false positive that refuses a write would be worse than the defect.
+
+| Check | Signal |
+|---|---|
+| announce-only | storyline has `notify`/reveal members for a checkpoint but no member that delivers `hazard`/`boon` there |
+| reveal-before-open | a reveal more than ~30 min before the `timed` window that makes the site live; offers `open − 6 min` |
+| effect/text mismatch | `effect.kind === 'hazard'` on a message that reads as an announcement (and the inverse) |
+| fires for nobody | #96's inert entries — `targeted` with empty `playerIds` |
+| overlapping radii | two checkpoints whose detection circles intersect while both are live |
+| never fired | no `EntryTrip` — post-game only |
+
+The thresholds (30 min, the 6-minute offer) are **constants in that module, not config**. They came
+from one game; make them named constants a later game can move, not a settings screen nobody will
+open.
+
+### What #117 does *not* add
+
+No new effect kind, no new trigger, no timing field, no server function, no index. The two views
+read `runbook`, `checkpoints`, `members`, `entryTrips` and `arrivals` — all already subscribed in
+`web/src/context/GameContext.tsx`. If a build finds itself adding a field to `RunbookEntry` beyond
+`storylineIds`, that is the signal it has slipped from *authoring* into *behavior*, which this item
+is explicitly not.
 
 ---
 
