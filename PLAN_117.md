@@ -209,6 +209,13 @@ Implementation: `web/src/services/uiVersion.ts` (`useUiVersion`, `useUiVersionSt
 `otherVersion`), `UiVersionBadge.tsx`, and `GmEditScreen.tsx` — currently a placeholder that is
 Phase 1's landing site.
 
+> **Phase 1 chore: hoist the game load into `RunbookRoute`.** `RunbookScreen` currently owns the
+> `loadGame(gameId, 'gm')` / `clearGame()` effect, so flipping version unmounts it and the context
+> reloads — a visible empty-state flash on every flip. Harmless today (the placeholder reads no
+> data), but the moment `GmEditScreen` reads the same collections, both screens would each mount
+> their own load. Move the effect up into `RunbookRoute` and have both consume the context, so
+> flipping is instant and the comparison is of rendering, not of loading.
+
 **Keep `RunbookScreen` mounted through Phases 1–3.** The flag is what makes that cheap: there is no
 cutover moment, only a default flip in Phase 3.1.
 
