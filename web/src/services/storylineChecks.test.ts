@@ -172,6 +172,59 @@ describe('reveal long before open', () => {
     expect(early?.fix?.startAtMinute).toBe(84);
   });
 
+  // Found by seeding a live test game: a whole-game `notify` at a site that opens later was
+  // flagged "announced 40 min before it opens". It is ambient signage, not a one-shot
+  // announcement — it is still live when the site opens, so nobody walks to a dead site.
+  it('stays quiet when the announcement is still live at opening time', () => {
+    const standing = entry({
+      id: 'standing',
+      checkpointId: 'loop',
+      trigger: 'timed',
+      effect: { kind: 'notify', message: 'The station will be at the far end of the loop.' },
+      startAt: { kind: 'game-start' },
+      endAt: { kind: 'game-end' },
+    });
+    const opener = entry({
+      id: 'open',
+      checkpointId: 'loop',
+      trigger: 'timed',
+      effect: { kind: 'boon', message: 'Open.' },
+      startAt: { kind: 'time', atMinute: 40 },
+      endAt: { kind: 'time', atMinute: 70 },
+    });
+    const issues = storylineIssues([standing, opener], {
+      entries: [standing, opener],
+      checkpoints: [cp('loop', 'far end of poop loop')],
+      durationMinutes: DURATION,
+    });
+    expect(issues.find((i) => i.kind === 'reveal-before-open')).toBeUndefined();
+  });
+
+  it('still flags a one-shot announcement that closes before the site opens', () => {
+    const oneShot = entry({
+      id: 'oneshot',
+      checkpointId: 'loop',
+      trigger: 'timed',
+      effect: { kind: 'notify', message: 'The station will be at the far end of the loop.' },
+      startAt: { kind: 'time', atMinute: 5 },
+      endAt: { kind: 'time', atMinute: 10 },
+    });
+    const opener = entry({
+      id: 'open',
+      checkpointId: 'loop',
+      trigger: 'timed',
+      effect: { kind: 'boon', message: 'Open.' },
+      startAt: { kind: 'time', atMinute: 90 },
+      endAt: { kind: 'time', atMinute: 120 },
+    });
+    const issues = storylineIssues([oneShot, opener], {
+      entries: [oneShot, opener],
+      checkpoints: [cp('loop', 'far end of poop loop')],
+      durationMinutes: DURATION,
+    });
+    expect(issues.find((i) => i.kind === 'reveal-before-open')?.message).toContain('85 min');
+  });
+
   it('stays quiet inside the threshold', () => {
     const announce = entry({
       id: 'ann',

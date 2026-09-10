@@ -189,6 +189,65 @@ export function groupByStoryline(
 }
 
 /**
+ * Group entries by **site** instead of by storyline (the handoff's GROUP ROWS BY control).
+ *
+ * Same shape as `groupByStoryline` so both views can render either without branching. The
+ * colour comes from the storyline the site's entries mostly belong to, so a cadence stays
+ * visually itself when you flip the axis; sites whose entries are untagged read grey.
+ *
+ * This is the "which of my sites is over-subscribed" reading — the one that shows two traps
+ * stacked on one checkpoint, which grouping by storyline hides by construction.
+ */
+export function groupBySite(
+  entries: readonly RunbookEntry[],
+  storylines: readonly Storyline[],
+  checkpoints: readonly Checkpoint[],
+  trips: readonly EntryTrip[],
+  durationMinutes: number
+): StorylineGroup[] {
+  const firedIds = new Set(trips.map((t) => t.entryId));
+  const byId = new Map(checkpoints.map((c) => [c.id, c]));
+  const slById = new Map(storylines.map((s) => [s.id, s]));
+
+  const buckets = new Map<string, RunbookEntry[]>();
+  for (const e of entries) {
+    // #97: an unarmed kit has no site yet; it gets its own bucket rather than vanishing.
+    const key = e.checkpointId ?? UNPLACED_ID;
+    const list = buckets.get(key) ?? [];
+    list.push(e);
+    buckets.set(key, list);
+  }
+
+  const groups: StorylineGroup[] = [];
+  for (const [key, members] of buckets) {
+    let lo = Number.POSITIVE_INFINITY;
+    let hi = Number.NEGATIVE_INFINITY;
+    for (const e of members) {
+      const sp = entrySpan(e, durationMinutes);
+      if (!sp) continue;
+      lo = Math.min(lo, sp.start);
+      hi = Math.max(hi, sp.end);
+    }
+    const firstTag = members.flatMap((e) => e.storylineIds ?? [])[0];
+    const storyline = firstTag ? slById.get(firstTag) ?? null : null;
+    groups.push({
+      storyline,
+      id: key,
+      name: key === UNPLACED_ID ? 'Not placed yet' : byId.get(key)?.name ?? 'Unknown site',
+      hex: storylineHex(storyline),
+      entries: members,
+      span: lo <= hi ? { start: lo, end: hi } : null,
+      count: members.length,
+      firedCount: members.filter((e) => firedIds.has(e.id)).length,
+    });
+  }
+  return groups.sort((a, b) => a.name.localeCompare(b.name));
+}
+
+/** Bucket for entries with no checkpoint yet (#97 unarmed kits). */
+export const UNPLACED_ID = '__unplaced__';
+
+/**
  * Checkpoints with no runbook entry at all — placed for navigation, doing nothing.
  *
  * Rolled up into a single row in both views. At Stonedam density (31 sites, 38 entries) 19 of

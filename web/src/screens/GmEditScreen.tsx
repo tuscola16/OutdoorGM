@@ -6,7 +6,8 @@ import {
 } from '@/services/gameService';
 import { friendlyError } from '@/services/errorUtils';
 import {
-  groupByStoryline, nextColor, readCollapsed, silentCheckpoints, toMillis, writeCollapsed,
+  groupBySite, groupByStoryline, nextColor, readCollapsed, silentCheckpoints, toMillis,
+  writeCollapsed,
 } from '@/services/storylines';
 import { formFromEntry, type EntryForm } from '@/services/runbookWrite';
 import { storylineIssues, type Issue } from '@shared/common/storylineChecks';
@@ -110,8 +111,11 @@ export function GmEditScreen() {
   }, [runbookEntries, filter, checkpoints]);
 
   const groups = useMemo(
-    () => groupByStoryline(visibleEntries, storylines, entryTrips, durationMinutes),
-    [visibleEntries, storylines, entryTrips, durationMinutes]
+    () =>
+      groupBy === 'site'
+        ? groupBySite(visibleEntries, storylines, checkpoints, entryTrips, durationMinutes)
+        : groupByStoryline(visibleEntries, storylines, entryTrips, durationMinutes),
+    [groupBy, visibleEntries, storylines, checkpoints, entryTrips, durationMinutes]
   );
 
   // Checks run per storyline, so an issue is attributable to the design it belongs to
@@ -211,6 +215,10 @@ export function GmEditScreen() {
     try { setCsvFile({ name: file.name, text: await file.text() }); }
     catch (err) { window.alert(friendlyError(err)); }
   }
+
+  const selectedEntry = selectedId && selectedId !== '__new__'
+    ? runbookEntries.find((e) => e.id === selectedId) ?? null
+    : null;
 
   const renderExpanded = (entry: RunbookEntry | null) =>
     draft ? (
@@ -378,6 +386,7 @@ export function GmEditScreen() {
         <EventTable
           groups={groups}
           sortKey={sortKey}
+          groupBy={groupBy}
           collapsed={collapsed}
           selectedId={selectedId}
           checkpoints={checkpoints}
@@ -406,8 +415,17 @@ export function GmEditScreen() {
         />
       )}
 
-      {/* A brand-new event has no row to expand into, so it opens under the body. */}
-      {selectedId === '__new__' && renderExpanded(null)}
+      {/*
+        The editor docks under the body in the two cases that have no row to expand into: a
+        brand-new event, and any selection made on the timeline (whose lanes are bars, not
+        table rows). Without this, clicking a bar set the selection and nothing opened.
+        Capped so the editor can never push the lanes off screen entirely.
+      */}
+      {draft && (view === 'timeline' || selectedId === '__new__') && (
+        <div style={{ flexShrink: 0, maxHeight: '55%', overflowY: 'auto' }}>
+          {renderExpanded(selectedEntry)}
+        </div>
+      )}
 
       <CheckStrip
         groups={groups}

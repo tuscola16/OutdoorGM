@@ -1,9 +1,9 @@
-import { Fragment, useMemo } from 'react';
+import { Fragment, useEffect, useMemo, useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { KIND_META } from '@/services/checkpointKinds';
 import { useNow } from '@/hooks/useNow';
 import {
-  fmtElapsed, timelineShape, tint, tripMinutes, type StorylineGroup,
+  entrySpan, fmtElapsed, timelineShape, tint, tripMinutes, type StorylineGroup,
 } from '@/services/storylines';
 import { GUTTER, ROW_H, columnLabel } from './styles';
 import type { Issue } from '@shared/common/storylineChecks';
@@ -37,6 +37,25 @@ export function Timeline({
   onSelect: (id: string) => void;
 }) {
   const now = useNow(30000);
+
+  /**
+   * The pixel width of the bar track, measured.
+   *
+   * The "is this bar wide enough for its label" decision **cannot** be a percentage. A
+   * 30-minute window in a 3.5-hour game is 14% either way, but that is 162px on the 1400px
+   * design frame and 43px on a 13" laptop pane — and 43px renders "The st". Measuring is the
+   * only way to honour the handoff's first layout rule at every width.
+   */
+  const trackRef = useRef<HTMLDivElement>(null);
+  const [trackPx, setTrackPx] = useState(0);
+  useEffect(() => {
+    const el = trackRef.current;
+    if (!el || typeof ResizeObserver === 'undefined') return;
+    const ro = new ResizeObserver(([e]) => setTrackPx(e.contentRect.width));
+    ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+
   const cpName = (id?: string) =>
     !id ? 'Not placed yet' : checkpoints.find((c) => c.id === id)?.name ?? 'Unknown site';
 
@@ -80,7 +99,7 @@ export function Timeline({
         >
           Storyline / Event
         </div>
-        <div style={{ flex: 1, display: 'flex' }}>
+        <div ref={trackRef} style={{ flex: 1, display: 'flex' }}>
           {ticks.map((m, i) => (
             <div
               key={m}
@@ -164,7 +183,17 @@ export function Timeline({
 
               {/* Member rows */}
               {!isCollapsed &&
-                g.entries.map((e) => (
+                // Sorted by when they happen. A timeline whose rows are in document order
+                // is just a list with a picture next to it — the whole reason to look at
+                // this view is to read left-to-right down the page.
+                [...g.entries]
+                  .sort(
+                    (a, b) =>
+                      (entrySpan(a, durationMinutes)?.start ?? Number.POSITIVE_INFINITY) -
+                        (entrySpan(b, durationMinutes)?.start ?? Number.POSITIVE_INFINITY) ||
+                      (b.priority ?? 0) - (a.priority ?? 0)
+                  )
+                  .map((e) => (
                   <EventLane
                     key={e.id}
                     entry={e}
@@ -176,6 +205,7 @@ export function Timeline({
                     startedAtMs={startedAtMs}
                     issues={issuesByEntry.get(e.id) ?? []}
                     onClick={() => onSelect(e.id)}
+                    trackPx={trackPx}
                   />
                 ))}
             </Fragment>
@@ -363,13 +393,15 @@ function RollUp({
 }
 
 function EventLane({
-  entry, hex, selected, siteName, durationMinutes, trips, startedAtMs, issues, onClick,
+  entry, hex, selected, siteName, durationMinutes, trips, startedAtMs, issues, onClick, trackPx,
 }: {
   entry: RunbookEntry;
   hex: string;
   selected: boolean;
   siteName: string;
   durationMinutes: number;
+  /** Measured track width, for the short-bar decision. */
+  trackPx: number;
   trips: EntryTrip[];
   startedAtMs: number | null;
   issues: Issue[];
@@ -405,7 +437,7 @@ function EventLane({
         </>
       }
     >
-      <Bar shape={shape} entry={entry} durationMinutes={durationMinutes} color={meta.color} />
+      <Bar shape={shape} entry={entry} durationMinutes={durationMinutes} color={meta.color} trackPx={trackPx} />
       <Fires trips={trips} startedAtMs={startedAtMs} durationMinutes={durationMinutes} />
       {warn && (
         <span
@@ -444,12 +476,13 @@ function EventLane({
  *    as a chip past the right edge. This is the single most common way this layout breaks.
  */
 function Bar({
-  shape, entry, durationMinutes, color,
+  shape, entry, durationMinutes, color, trackPx,
 }: {
   shape: ReturnType<typeof timelineShape>;
   entry: RunbookEntry;
   durationMinutes: number;
   color: string;
+  trackPx: number;
 }) {
   const label = entry.effect?.message?.trim() || entry.name;
 
@@ -497,8 +530,10 @@ function Bar({
 
   const left = (shape.start / durationMinutes) * 100;
   const widthPct = ((shape.end - shape.start) / durationMinutes) * 100;
-  // Below this a bar is too narrow for its own text; the label goes outside instead.
-  const roomy = widthPct >= 14;
+  // **Measured, not percentage.** Below ~96px a bar cannot hold a readable message, so the
+  // label goes outside as a chip past the right edge. Before the first measurement lands,
+  // assume it does not fit — a label briefly outside is fine, a clipped one is not.
+  const roomy = trackPx > 0 && (widthPct / 100) * trackPx >= 96;
 
   return (
     <>

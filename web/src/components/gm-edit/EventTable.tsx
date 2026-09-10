@@ -26,11 +26,13 @@ const MIN_TABLE_W =
   COL.lastRun + 8 * 10 + 28 + 120;
 
 export function EventTable({
-  groups, sortKey, collapsed, selectedId, checkpoints, trips, durationMinutes,
+  groups, sortKey, groupBy, collapsed, selectedId, checkpoints, trips, durationMinutes,
   issuesByEntry, onToggleGroup, onSelect, onAddTo, renderExpanded,
 }: {
   groups: StorylineGroup[];
   sortKey: SortKey;
+  /** Which axis the headers represent — the add-button's wording follows it. */
+  groupBy: 'storyline' | 'site';
   collapsed: Set<string>;
   selectedId: string | null;
   checkpoints: Checkpoint[];
@@ -122,6 +124,7 @@ export function EventTable({
                     collapsed={isCollapsed}
                     onToggle={() => onToggleGroup(g.id)}
                     onAdd={() => onAddTo(g.storyline?.id ?? null)}
+                    addLabel={groupBy === 'site' ? '+ add an event here' : '+ add to this storyline'}
                   />
                   {!isCollapsed &&
                     sortEntries(g.entries, 'time', durationMinutes, cpName).map((e) =>
@@ -149,7 +152,7 @@ export function EventTable({
                         borderBottom: '1px solid var(--rule-row)',
                       }}
                     >
-                      Nothing tagged into this storyline yet.
+                      Nothing here yet.
                     </div>
                   )}
                 </Fragment>
@@ -174,12 +177,13 @@ function groupNameFor(groups: StorylineGroup[], e: RunbookEntry): string | undef
 }
 
 function GroupHeader({
-  group, collapsed, onToggle, onAdd,
+  group, collapsed, onToggle, onAdd, addLabel,
 }: {
   group: StorylineGroup;
   collapsed: boolean;
   onToggle: () => void;
   onAdd: () => void;
+  addLabel: string;
 }) {
   const summary = group.span
     ? `${group.count} event${group.count === 1 ? '' : 's'} · ${fmtElapsed(group.span.start)} → ${fmtElapsed(group.span.end)}`
@@ -222,7 +226,7 @@ function GroupHeader({
           cursor: 'pointer',
         }}
       >
-        + add to this storyline
+        {addLabel}
       </button>
     </div>
   );

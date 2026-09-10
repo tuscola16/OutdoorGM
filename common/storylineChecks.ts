@@ -146,12 +146,24 @@ export function storylineIssues(
     if (!ann.checkpointId || !isAnnouncing(ann)) continue;
     const annAt = firesAt(ann, ctx.durationMinutes);
     if (annAt === null) continue;
+    // How long the announcement stays available. A standing notify is ambient signage, not
+    // an announcement with a lead time.
+    const annUntil = ann.trigger === 'timed'
+      ? boundMin(ann.endAt ?? { kind: 'game-end' }, ctx.durationMinutes) ?? ctx.durationMinutes
+      : ctx.durationMinutes;
     const opening = ctx.entries
       .filter((e) => e.checkpointId === ann.checkpointId && isActing(e) && e.trigger === 'timed')
       .map((e) => boundMin(e.startAt ?? { kind: 'game-start' }, ctx.durationMinutes))
       .filter((m): m is number => m !== null)
       .sort((a, b) => a - b)[0];
     if (opening === undefined) continue;
+    // **Only a gap the player actually experiences counts.** If the announcement is still
+    // live when the site opens, anyone who hears it can act on it, and there is nothing to
+    // fix. The 6 Sept defect was a one-shot announcement at 0:17 for a window at 1:30 — an
+    // hour of walking to a site that did nothing yet. A whole-game notify over the same
+    // window is the opposite, and flagging it would be the false positive that teaches a GM
+    // to stop reading these.
+    if (annUntil >= opening) continue;
     const lead = opening - annAt;
     if (lead > REVEAL_LEAD_WARN_MIN) {
       out.push({
