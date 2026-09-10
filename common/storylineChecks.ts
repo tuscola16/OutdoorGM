@@ -50,10 +50,19 @@ export const REVEAL_LEAD_WARN_MIN = 30;
 /** What the offered fix moves the reveal to: this many minutes before the window opens. */
 export const REVEAL_LEAD_OFFER_MIN = 6;
 
-/** Words that make a message read as an announcement rather than as damage. */
-const ANNOUNCEMENT_WORDS = /\b(will be|is open|opens|announc|location|station|next|head|meet|gather|remember|reminder|find us|available)\b/i;
-/** Words that make a message read as harm. */
-const HAZARD_WORDS = /\b(lose|lost|damage|poison|wound|injur|dead|die|died|infect|bleed|starv|penalt|forfeit|attack|trap)\b/i;
+/**
+ * Word stems, matched with a **leading** word boundary only.
+ *
+ * The trailing `\b` is deliberately absent. These are stems, and `poison\b` does not match
+ * "poisoned" — which is the exact word the 6 Sept poison trap used, so the check flagged a
+ * genuine hazard as a mis-authored announcement. A stem list with trailing boundaries is a
+ * plain word list with extra steps. The fixtures caught this because they are the real
+ * messages; invented examples would have used the base form and passed.
+ */
+/** Reads as an announcement rather than as damage. */
+const ANNOUNCEMENT_WORDS = /\b(will be|is open|open at|opens|announc|location|station|next|head to|meet|gather|remember|reminder|find us|available)/i;
+/** Reads as harm. */
+const HAZARD_WORDS = /\b(lose|lost|losing|damage|poison|wound|injur|dead|die|dying|died|infect|bleed|starv|penalt|forfeit|attack|trapped|eliminat|foul air)/i;
 
 function boundMin(b: TimedBound | undefined, duration: number): number | null {
   if (!b) return null;
