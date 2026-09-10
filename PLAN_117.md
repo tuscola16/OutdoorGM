@@ -21,12 +21,19 @@ creation flows, deliberately held back until a game has actually been authored i
 
 | Phase | What lands | Depends on |
 |---|---|---|
-| 0 | Storyline record, rules, service functions, clone, CSV column, design tokens + mono font | — |
-| 0.5 | **`?ui=` version switch — ✅ built** (`uiVersion.ts`, `UiVersionBadge`, `RunbookRoute`) | — |
-| 1 | The screen shell, the tab group, and **7a: the table with inline edit** | 0 |
-| 2 | **5a: the timeline**, read-only, sharing state with the table | 1 |
-| 3 | Chronology checks in `common/`, surfaced in both views | 1, 2 |
-| 4 | The drag layer, **6a** draw-on-row, **6b** the cadence builder | 2, 3 |
+| 0 | ✅ **Built.** Storyline record, rules, service functions, clone, design tokens + mono font. **CSV column deferred** — see 0.6 | — |
+| 0.5 | ✅ **Built.** `?ui=` version switch (`uiVersion.ts`, `UiVersionBadge`, `RunbookRoute`) | — |
+| 1 | ✅ **Built.** The screen shell, the tab group, and 7a: the table with inline edit | 0 |
+| 2 | ✅ **Built.** 5a: the timeline, read-only, sharing state with the table | 1 |
+| 3 | ✅ **Built.** Chronology checks in `common/`, surfaced in both views + 11 tests | 1, 2 |
+| 4 | The drag layer, **6a** draw-on-row, **6b** the cadence builder — **not started** | 2, 3 |
+
+> ### ⚠️ Blocked on one deploy
+>
+> **`firestore.rules` has not been deployed, so `storylines` reads and writes are denied** and
+> every entry renders under "Untagged". Everything else works against the live game. The deploy
+> is a single-file push that also carries **all of Tier 13's never-emulator-tested rules**, which
+> is why it is not a side effect of this build — see [Verification](#verification).
 
 Everything the views read is already subscribed in `web/src/context/GameContext.tsx` —
 `runbookEntries`, `checkpoints`, `members`, `entryTrips`, `arrivals`, `scheduledEvents`. Phase 0
