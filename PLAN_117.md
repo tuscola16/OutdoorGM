@@ -22,6 +22,7 @@ creation flows, deliberately held back until a game has actually been authored i
 | Phase | What lands | Depends on |
 |---|---|---|
 | 0 | Storyline record, rules, service functions, clone, CSV column, design tokens + mono font | — |
+| 0.5 | **`?ui=` version switch — ✅ built** (`uiVersion.ts`, `UiVersionBadge`, `RunbookRoute`) | — |
 | 1 | The screen shell, the tab group, and **7a: the table with inline edit** | 0 |
 | 2 | **5a: the timeline**, read-only, sharing state with the table | 1 |
 | 3 | Chronology checks in `common/`, surfaced in both views | 1, 2 |
@@ -182,10 +183,34 @@ typecheck` and `npm test` pass in `web/`.
 
 ### 1.1 Route and shell
 
-New screen `web/src/screens/GmEditScreen.tsx` at **`/games/:gameId/edit`**, added to
-`web/src/App.tsx` beside the existing `/runbook` route. **Keep `/runbook` mounted through Phases 1–3**
-and redirect it only when Phase 3 closes — a half-built replacement must not be the only way to
-author a game.
+**Both builds serve the same URL, chosen by `?ui=` — built ahead of Phase 1, already working.**
+
+`/games/:gameId/runbook` renders `GmEditScreen` when the active version is `next` and
+`RunbookScreen` otherwise (`web/src/App.tsx`, `RunbookRoute`). A separate `/edit` route was the
+first instinct and is worse: comparing two builds means holding one variable steady, and a second
+URL changes the address, the history entry and the link you paste to someone else all at once.
+
+- **`?ui=next`** opts in, **`?ui=legacy`** (also `old` / `new` / `1` / `2`) opts out; anything
+  unrecognised falls back to the shipped screen rather than a blank one.
+- The choice is remembered in **`sessionStorage`, not `localStorage`** — deliberately. The
+  intended use is two windows side by side on the same game, one of each; local storage is shared
+  across tabs and would snap both to whichever was set last, destroying the comparison. Verified:
+  two tabs held `legacy` and `next` simultaneously on the same origin.
+- **Default is `legacy`**, so a GM running a real game never meets a half-built screen. This is what
+  makes it safe to deploy the redesign to hosting mid-build instead of only ever seeing it on
+  localhost.
+- A corner badge (`web/src/components/UiVersionBadge.tsx`) names the build on screen and flips to
+  the other in one click, rewriting `?ui=` in place. It renders **only once a version has been
+  chosen**, so it stays invisible in normal use.
+- Every read and write of session storage is wrapped in `try/catch` — a private window or blocked
+  site data must fall back to the default, not break the screen.
+
+Implementation: `web/src/services/uiVersion.ts` (`useUiVersion`, `useUiVersionState`,
+`otherVersion`), `UiVersionBadge.tsx`, and `GmEditScreen.tsx` — currently a placeholder that is
+Phase 1's landing site.
+
+**Keep `RunbookScreen` mounted through Phases 1–3.** The flag is what makes that cheap: there is no
+cutover moment, only a default flip in Phase 3.1.
 
 State lifted to the screen and shared by both tabs:
 
@@ -422,10 +447,13 @@ were written from its defects, so a check that stays silent there is wrong:
 
 ### 3.1 Retire `/runbook`
 
-Once Phase 3 lands and one game has been authored through the new screen: redirect
-`/games/:gameId/runbook` → `/games/:gameId/edit`, delete `RunbookScreen.tsx`, and reduce
-`EntryEditor.tsx` to whatever `GameScreen`'s checkpoint modal still mounts (`GameScreen.tsx:1490`).
-`runbookWrite.ts` from 1.4 stays — it is now the single writer.
+Once Phase 3 lands and one game has been authored through the new screen: **flip
+`useUiVersion`'s default from `legacy` to `next`** and leave the flag in place for a game or two —
+`?ui=legacy` is then the escape hatch if the redesign turns out to be wrong in the field, which is
+worth more than a tidy diff. Retire it after that: delete `RunbookScreen.tsx`, `uiVersion.ts`,
+`UiVersionBadge.tsx` and `RunbookRoute`, and reduce `EntryEditor.tsx` to whatever `GameScreen`'s
+checkpoint modal still mounts (`GameScreen.tsx:1490`). `runbookWrite.ts` from 1.4 stays — it is now
+the single writer.
 
 ---
 
