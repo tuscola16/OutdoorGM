@@ -1234,7 +1234,7 @@ since it is authoring metadata:
 
 ```
 match /games/{gameId}/storylines/{storylineId} {
-  allow read, write: if isGm(gameId);
+  allow read, write: if isGameGM(gameId);
 }
 ```
 

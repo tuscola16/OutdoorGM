@@ -506,6 +506,10 @@ its real cost: the schema becomes an API contract with old binaries in the field
 checkpoint modal** and the **separate `/runbook` page** with one GM edit view: a header tab group
 over the same data, no modals in either tab.
 
+**Build plan: [PLAN_117.md](PLAN_117.md)** — five phases, file-level, with the exit criteria for
+each. Phases 0–3 are the shippable product; Phase 4 (the drag layer and the two creation flows) is
+gated on a real game having been authored in the new UI first.
+
 **Design source.** `context/GM redesign/design_handoff_gm_edit_view/` — the `README.md` handoff
 (layout, tokens, interactions, copy, known layout traps), `design-reference.html` (a static 1400 px
 mock of the two views), and **`GM Edit View.dc.html`**, the full design document: eight turns of
