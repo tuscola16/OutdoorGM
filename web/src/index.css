@@ -14,6 +14,30 @@
   --text-muted: #555555;
   --player-dot: #4fc3f7;
 
+  /* #117 GM edit view. ADDITIVE — the tokens above keep mirroring constants/colors.ts
+     (the mobile palette), so nothing existing restyles. The design handoff names four
+     colors this app spells differently; these are the design's names. */
+  --accent: var(--primary);          /* amber — primary action, selection, timed windows */
+  --hazard: #e8402a;                 /* the handoff's `--danger` */
+  --moss: var(--secondary);          /* boons, create actions, "all good" */
+  --sky: var(--player-dot);          /* announcements, notify effect */
+  --rust: var(--danger);             /* the handoff's `--danger-dim` */
+  --hazard-dim: #e8a99f;             /* hazard text on a tinted bar */
+  --accent-dim: #a8804f;             /* amber annotations */
+
+  /* Surfaces and rules, all from the mock. */
+  --surface-toolbar: #131313;
+  --surface-row: #121212;
+  --surface-expanded: #141414;
+  --rule-row: #161616;
+  --rule-lane: #1e1e1e;
+  --rule-tick: #232323;
+  --rule-soft: #2a2a2a;
+
+  /* Load-bearing: times, counts and section labels are all mono, because scanning times
+     down a column is most of the job. Always used via this var so the fallback is real. */
+  --mono: 'JetBrains Mono', ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+
   color-scheme: dark;
   font-family: system-ui, -apple-system, 'Segoe UI', Roboto, Helvetica, Arial,
     sans-serif;

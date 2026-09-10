@@ -261,10 +261,11 @@ export const cloneGame = functions.https.onCall(async (data, context) => {
   const name = cleanName(data?.name) || `${cleanName(src.name) || 'Game'} (copy)`;
 
   // Read the source's setup sub-collections.
-  const [cpSnap, runbookSnap, rulesSnap] = await Promise.all([
+  const [cpSnap, runbookSnap, rulesSnap, storylineSnap] = await Promise.all([
     srcRef.collection('checkpoints').get(),
     srcRef.collection('runbook').get(),
     srcRef.collection('rules').get(),
+    srcRef.collection('storylines').get(),
   ]);
 
   const { playerCode, gmCode, crewCode } = await generateUniqueCodes(db);
@@ -312,6 +313,21 @@ export const cloneGame = functions.https.onCall(async (data, context) => {
     batch.set(cpRef, data);
   }
 
+  /**
+   * #117: storylines → new ids, and an old→new map so the entries below can be re-tagged.
+   *
+   * Skipping this would not orphan a *document*, it would silently untag the whole runbook:
+   * every cloned entry would carry ids belonging to the source game's storylines, match
+   * nothing, and land under "Untagged". Cloning is the main way a game gets authored, so this
+   * is the common path, not an edge case.
+   */
+  const slMap = new Map<string, string>();
+  for (const d of storylineSnap.docs) {
+    const slRef = newRef.collection('storylines').doc();
+    slMap.set(d.id, slRef.id);
+    batch.set(slRef, d.data());
+  }
+
   // Runbook entries → re-keyed checkpointId, fresh createdAt, dropping the gm-prompted firedAt latch.
   for (const d of runbookSnap.docs) {
     const data = d.data();
@@ -327,6 +343,13 @@ export const cloneGame = functions.https.onCall(async (data, context) => {
     if (Array.isArray(data.playerIds) && data.playerIds.length > 0) {
       data.playerIds = [];
       data.targeted = true;
+    }
+    // #117: re-key the storyline tags through the map built above. A tag whose storyline
+    // didn't survive is dropped rather than carried as a dangling id.
+    if (Array.isArray(data.storylineIds)) {
+      data.storylineIds = (data.storylineIds as string[])
+        .map((id) => slMap.get(id))
+        .filter((id): id is string => !!id);
     }
     batch.set(newRef.collection('runbook').doc(), data);
   }

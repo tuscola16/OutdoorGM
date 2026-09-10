@@ -39,6 +39,8 @@ import {
   type ScheduledActionType,
   type GameItem,
   type GameRule,
+  type Storyline,
+  type StorylineColor,
 } from '@shared/types';
 
 /** Ration eat-window math (Rules 6–9). Ported from the mobile gameService: given
@@ -783,6 +785,93 @@ export async function deleteCheckpoint(gameId: string, checkpointId: string): Pr
     entries.docs.forEach((d) => batch.delete(d.ref));
     await batch.commit();
   }
+}
+
+// --- Storylines (#117) ---
+
+const storylineCol = (gameId: string) =>
+  collection(db, Collections.GAMES, gameId, Collections.STORYLINES);
+
+/**
+ * Create a storyline. `order` appends; `color` cycles the fixed four so consecutive
+ * storylines are visually distinct without the GM having to choose.
+ */
+export async function addStoryline(
+  gameId: string,
+  name: string,
+  order: number,
+  color: StorylineColor
+): Promise<string> {
+  const ref = await addDoc(storylineCol(gameId), {
+    name: name.trim() || 'Untitled storyline',
+    color,
+    order,
+    createdAt: serverTimestamp(),
+  });
+  return ref.id;
+}
+
+export async function updateStoryline(
+  gameId: string,
+  storylineId: string,
+  updates: Partial<Pick<Storyline, 'name' | 'color' | 'order'>>
+): Promise<void> {
+  await updateDoc(
+    doc(db, Collections.GAMES, gameId, Collections.STORYLINES, storylineId),
+    updates as UpdateData<DocumentData>
+  );
+}
+
+/**
+ * Delete a storyline **and strip its id from every entry that carried it**, in one batch.
+ *
+ * A bare `deleteDoc` would leave dangling ids on the entries: they would vanish from every
+ * group and reappear under "Untagged" with a reference nothing will ever clean up. Membership
+ * lives on the entry, so the entry is where the cleanup has to happen.
+ *
+ * `entries` comes from the caller's already-subscribed context rather than a re-query — the
+ * screen has them in hand, and re-reading would only widen the window for a stale write.
+ */
+export async function deleteStoryline(
+  gameId: string,
+  storylineId: string,
+  entries: readonly RunbookEntry[]
+): Promise<void> {
+  const affected = entries.filter((e) => (e.storylineIds ?? []).includes(storylineId));
+  const col = storylineCol(gameId);
+  for (let i = 0; i < affected.length; i += IMPORT_CHUNK) {
+    const batch = writeBatch(db);
+    affected.slice(i, i + IMPORT_CHUNK).forEach((e) => {
+      batch.update(doc(db, Collections.GAMES, gameId, Collections.RUNBOOK, e.id), {
+        storylineIds: (e.storylineIds ?? []).filter((id) => id !== storylineId),
+      });
+    });
+    await batch.commit();
+  }
+  await deleteDoc(doc(col, storylineId));
+}
+
+/** Persist a new display order — one `order` write per storyline, in the given sequence. */
+export async function reorderStorylines(gameId: string, ids: readonly string[]): Promise<void> {
+  const batch = writeBatch(db);
+  ids.forEach((id, i) => {
+    batch.update(doc(db, Collections.GAMES, gameId, Collections.STORYLINES, id), { order: i });
+  });
+  await batch.commit();
+}
+
+/**
+ * Re-tag one entry. This is the only write that changes storyline membership, which is why
+ * membership lives on the entry: retagging never has to touch the storyline doc.
+ */
+export async function setEntryStorylines(
+  gameId: string,
+  entryId: string,
+  storylineIds: string[]
+): Promise<void> {
+  await updateDoc(doc(db, Collections.GAMES, gameId, Collections.RUNBOOK, entryId), {
+    storylineIds,
+  });
 }
 
 // --- Runbook entries (#60) ---

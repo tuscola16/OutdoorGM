@@ -5,6 +5,11 @@ import {
 } from '@/services/gameService';
 import { KIND_META, KIND_ORDER, TRIGGER_META, ordinalLabel } from '@/services/checkpointKinds';
 import { friendlyError } from '@/services/errorUtils';
+// #117: the write payload is built in one shared place so this editor and the new inline
+// row in the GM edit view cannot drift while both are reachable behind `?ui=`.
+import {
+  buildEntryPayload, canCarryObligation, forCreate,
+} from '@/services/runbookWrite';
 import type {
   RunbookEntry, RunbookEffect, RunbookTriggerType, CheckpointKind, NotifyAudience, TimedBound,
   RunbookRevealScope, ObligationSpec,
@@ -34,34 +39,6 @@ function generateKitCode(): string {
 }
 
 // --- Effect editor ---
-
-function cleanEffect(e: RunbookEffect): RunbookEffect {
-  const out: RunbookEffect = { kind: e.kind };
-  if (e.kind !== 'gm-notify' && e.message?.trim()) out.message = e.message.trim();
-  if (e.kind === 'notify' && e.audience === 'all-players') out.audience = 'all-players';
-  // #104: an obligation only survives on an effect that actually reaches one player. A
-  // `gm-notify` hits nobody and an `all-players` broadcast has no single player to hold to
-  // a deadline, so the field is dropped rather than stored where the server would ignore it.
-  if (e.obligation && canCarryObligation(out)) {
-    const o = e.obligation;
-    const spec: ObligationSpec = {
-      kind: o.kind,
-      withinMinutes: Math.max(1, Math.round(Number(o.withinMinutes) || 0)),
-    };
-    if (o.kind === 'reach' && o.checkpointId) spec.checkpointId = o.checkpointId;
-    if (o.kind === 'rations') spec.requiredCount = Math.max(1, Math.round(Number(o.requiredCount) || 1));
-    // A `reach` obligation with nowhere to reach can only ever expire, so it is not saved.
-    if (spec.kind !== 'reach' || spec.checkpointId) out.obligation = spec;
-  }
-  return out;
-}
-
-/** #104: can this effect put someone on a clock? Only if it lands on one player. */
-function canCarryObligation(e: Pick<RunbookEffect, 'kind' | 'audience'>): boolean {
-  if (e.kind === 'gm-notify') return false;
-  if (e.kind === 'notify' && e.audience === 'all-players') return false;
-  return true;
-}
 
 /**
  * #104: the authoring side of an obligation.
@@ -306,7 +283,6 @@ export function EntryEditor({
   async function save() {
     if (!checkpointId) { window.alert('Pick a checkpoint.'); return; }
     if (!name.trim()) { window.alert('Name this runbook entry.'); return; }
-    const prio = Math.round(Number(priority) || 0);
 
     // #96: the "pick at least one player" guard is GONE. It existed only because the server
     // read an empty `playerIds` as "anyone", so an unassigned targeted entry would have
@@ -314,53 +290,19 @@ export function EntryEditor({
     // before Start. The semantics were fixed instead of the dialog: `targeted: true` with an
     // empty list is now an explicit INERT state that crossing resolution skips entirely, so
     // an entry can be written during setup and assigned later, including during play.
-
-    const base: Record<string, unknown> = {
-      checkpointId,
-      name: name.trim(),
-      priority: prio,
-      trigger,
-      effect: cleanEffect(effect),
-      // #80: who may trip it, and whether firing puts the checkpoint on their map.
-      // #96: `targeted` carries the intent even while the list is empty.
-      targeted,
-      playerIds: targeted ? playerIds : null,
-      revealOnFire,
-    };
-    // #97: an UNARMED kit is inert and unplaced — it has no site until a player stands
-    // somewhere and enters the code, and it must not fire in the meantime. `armPlayerTrap`
-    // stamps the site and clears `targeted` when it deploys, so this only ever describes
-    // the pre-deployment state; an already-armed kit's placement is left alone.
-    if (isKit) {
-      base.trapKitCode = trapKitCode;
-      base.maxVictims = Math.max(1, Math.round(Number(maxVictims) || 1));
-      if (!armed) {
-        base.targeted = true;
-        base.playerIds = [];
-        // Same shape as the other trigger-specific clears above: drop the key on an update,
-        // omit it on a create (the create path filters `undefined` out). `deleteField()`
-        // cannot be used with a non-merging write.
-        base.checkpointId = entry ? deleteField() : undefined;
-      }
-    } else if (entry?.trapKitCode) {
-      base.trapKitCode = deleteField();
-      base.maxVictims = deleteField();
-    }
-    // Trigger-specific fields (set the relevant ones; clear the rest on update).
-    if (trigger === 'fixed-order') {
-      base.queueSlots = slots.map((s) => (s ? cleanEffect(s) : null));
-      base.defaultNone = defaultNone;
-    } else {
-      base.queueSlots = entry ? deleteField() : undefined;
-      base.defaultNone = entry ? deleteField() : undefined;
-    }
-    if (trigger === 'timed') {
-      base.startAt = cleanBound(startAt);
-      base.endAt = cleanBound(endAt);
-    } else {
-      base.startAt = entry ? deleteField() : undefined;
-      base.endAt = entry ? deleteField() : undefined;
-    }
+    //
+    // #117: everything about *shaping* the payload — the deleteField()-vs-undefined split,
+    // the #104 obligation drop, the #97 unarmed-kit clears — lives in `runbookWrite.ts`,
+    // shared with the new inline editor.
+    const base = buildEntryPayload(
+      {
+        checkpointId, name, priority: Number(priority) || 0, trigger, effect,
+        slots, defaultNone, startAt, endAt, targeted, playerIds, revealOnFire,
+        trapKitCode, maxVictims: Number(maxVictims) || 1,
+        storylineIds: entry?.storylineIds,
+      },
+      entry
+    );
 
     setBusy(true);
     try {
@@ -368,8 +310,10 @@ export function EntryEditor({
         await updateRunbookEntry(gameId, entry.id, base);
         onSaved(entry.id);
       } else {
-        const cleaned = Object.fromEntries(Object.entries(base).filter(([, v]) => v !== undefined));
-        const id = await addRunbookEntry(gameId, cleaned as unknown as Omit<RunbookEntry, 'id' | 'createdAt'>);
+        const id = await addRunbookEntry(
+          gameId,
+          forCreate(base) as unknown as Omit<RunbookEntry, 'id' | 'createdAt'>
+        );
         onSaved(id);
       }
     } catch (err) { window.alert(friendlyError(err)); }
@@ -750,11 +694,6 @@ export function EntryEditor({
       {entry && <button className="btn btn--danger" onClick={remove} disabled={busy}>Delete entry</button>}
     </div>
   );
-}
-
-function cleanBound(b: TimedBound): TimedBound {
-  if (b.kind === 'time') return { kind: 'time', atMinute: Math.max(0, Math.round(b.atMinute ?? 0)) };
-  return { kind: b.kind };
 }
 
 function BoundEditor({

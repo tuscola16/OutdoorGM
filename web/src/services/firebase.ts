@@ -41,6 +41,8 @@ export const Collections = {
   GAMES: 'games',
   CHECKPOINTS: 'checkpoints',
   RUNBOOK: 'runbook',
+  /** #117: GM authoring metadata — named tag sets over the runbook. GM-only. */
+  STORYLINES: 'storylines',
   MEMBERS: 'members',
   LOCATIONS: 'locations',
   ARRIVALS: 'arrivals',

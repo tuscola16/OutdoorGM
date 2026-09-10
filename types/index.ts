@@ -773,6 +773,16 @@ export interface RunbookEntry {
    * reveal. The marker carries only the checkpoint's name + location, never the effect.
    */
   revealOnFire?: RunbookRevealScope;
+  /**
+   * Storyline tags (ROADMAP #117) — which named sets this entry belongs to in the GM edit
+   * views. Absent or empty renders under "Untagged"; an entry may carry several and then
+   * appears under each, as the same underlying record.
+   *
+   * **Purely organisational.** Nothing server-side reads this: it must never affect crossing
+   * resolution, ordering or priority. If a mechanic ever needs to span a storyline, that is a
+   * new field, not this one.
+   */
+  storylineIds?: string[];
 
   // --- ROADMAP #97: player-armed traps ---
   /**
@@ -876,6 +886,37 @@ export interface CheckpointReveal {
   /** `specific-players` audience: member ids allowed to see it once revealed. */
   recipientPlayerIds?: string[];
 }
+
+/**
+ * A GM-authored tag grouping the runbook entries that belong to one piece of game design
+ * (ROADMAP #117) — "Voucher station cadence", "Cornucopia arrival order", "Gear drop
+ * locations".
+ *
+ * Orthogonal to trigger type: an announcement, a map reveal and a timed window can all carry
+ * the same tag. Collapsing a finished storyline is what makes a 38-entry runbook navigable.
+ *
+ * Stored at `games/{gameId}/storylines/{storylineId}`, GM-only. Membership lives on the
+ * entry (`RunbookEntry.storylineIds`), not in a members array here, so re-tagging is a single
+ * entry write.
+ *
+ * **`collapsed` is deliberately not a field.** The handoff called it "persisted per GM" while
+ * putting it on this shared doc; the GM team works off one view, so a shared flag would fold a
+ * storyline under a colleague's cursor. It lives in the browser's session storage instead.
+ */
+export interface Storyline {
+  id: string;
+  /** GM-authored. Not unique, not an identifier. */
+  name: string;
+  /** One of a fixed four, so tags stay distinguishable at 9px. */
+  color: StorylineColor;
+  /** Display order in both edit views. */
+  order: number;
+  createdAt?: FsTimestamp;
+}
+
+export type StorylineColor = 'amber' | 'moss' | 'sky' | 'rust';
+
+export const STORYLINE_COLORS: StorylineColor[] = ['amber', 'moss', 'sky', 'rust'];
 
 /**
  * A checkpoint after the runbook overhaul (ROADMAP #60): identity + geofence geometry +

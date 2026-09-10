@@ -9,7 +9,7 @@ import {
 } from 'firebase/firestore';
 import { db, Collections } from '@/services/firebase';
 import { gameConfig, gamePhase } from '@/services/gameService';
-import type { Game, Checkpoint, RunbookEntry, GameMember, PlayerLocation, Arrival, GamePhase, RationSubmission, ScheduledEvent, EntryTrip, RevealedMarker, GameItem, Obligation, Redemption } from '@shared/types';
+import type { Game, Checkpoint, RunbookEntry, Storyline, GameMember, PlayerLocation, Arrival, GamePhase, RationSubmission, ScheduledEvent, EntryTrip, RevealedMarker, GameItem, Obligation, Redemption } from '@shared/types';
 import { LocationStabilizer, type StabilizedLocation } from '@shared/common/locationStabilizer';
 
 interface GameContextValue {
@@ -39,6 +39,8 @@ interface GameContextValue {
   scheduledEvents: ScheduledEvent[];
   /** Runbook entries that have actually fired, per player (GM only, #67/#73). */
   entryTrips: EntryTrip[];
+  /** #117: GM-only authoring metadata; empty for players and crew. */
+  storylines: Storyline[];
   /** Revealed checkpoint markers (#48). GM-side this doubles as the #84 drop list. */
   markers: RevealedMarker[];
   loadGame: (gameId: string, role: 'player' | 'gm') => void;
@@ -53,6 +55,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
   const [game, setGame] = useState<Game | null>(null);
   const [checkpoints, setCheckpoints] = useState<Checkpoint[]>([]);
   const [runbookEntries, setRunbookEntries] = useState<RunbookEntry[]>([]);
+  const [storylines, setStorylines] = useState<Storyline[]>([]);
   const [members, setMembers] = useState<GameMember[]>([]);
   const [playerLocations, setPlayerLocations] = useState<StabilizedLocation[]>([]);
   /** #82: per-player jump suppression for the map (ref so it survives re-renders). */
@@ -122,6 +125,23 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
       (err) => console.error('[GameContext] runbook listener error', err)
     );
     return () => { unsub(); setRunbookEntries([]); };
+  }, [gameId, myRole]);
+
+  // Storylines (GMs only, #117) — authoring metadata over the runbook. Sorted here rather
+  // than in the query: the collection is tiny, read whole, and sorting client-side keeps it
+  // index-free.
+  useEffect(() => {
+    if (!gameId || myRole !== 'gm') return;
+    const unsub = onSnapshot(
+      collection(db, Collections.GAMES, gameId, Collections.STORYLINES),
+      (snap) => setStorylines(
+        snap.docs
+          .map((d) => ({ id: d.id, ...d.data() } as Storyline))
+          .sort((a, b) => (a.order ?? 0) - (b.order ?? 0) || a.name.localeCompare(b.name))
+      ),
+      (err) => console.error('[GameContext] storylines listener error', err)
+    );
+    return () => { unsub(); setStorylines([]); };
   }, [gameId, myRole]);
 
   // Members (GMs only)
@@ -274,7 +294,7 @@ export function GameProvider({ children }: { children: React.ReactNode }) {
 
   return (
     <GameContext.Provider
-      value={{ game, phase: gamePhase(game), myRole, checkpoints, runbookEntries, members, playerLocations, arrivals, rations, items, obligations, redemptions, scheduledEvents, entryTrips, markers, loadGame, clearGame }}
+      value={{ game, phase: gamePhase(game), myRole, checkpoints, runbookEntries, storylines, members, playerLocations, arrivals, rations, items, obligations, redemptions, scheduledEvents, entryTrips, markers, loadGame, clearGame }}
     >
       {children}
     </GameContext.Provider>

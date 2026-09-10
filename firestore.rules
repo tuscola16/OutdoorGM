@@ -206,6 +206,14 @@ service cloud.firestore {
         allow read, write: if isGameGM(gameId);
       }
 
+      // Storylines (#117) — GM authoring metadata: the named sets that group runbook
+      // entries in the edit views. Narrower than `runbook` above, not wider: this is
+      // presentation for the GM's own screen, so crew don't get it either. Nothing
+      // server-side reads it — no Cloud Function touches this collection.
+      match /storylines/{storylineId} {
+        allow read, write: if isGameGM(gameId);
+      }
+
       // Members
       match /members/{memberId} {
         // GMs see the full roster (names, emails, tokens). Everyone else may read
