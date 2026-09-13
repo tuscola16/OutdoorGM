@@ -59,6 +59,9 @@ export function GmEditScreen() {
   const [sortKey, setSortKey] = useState<SortKey>('storyline');
   const [groupBy, setGroupBy] = useState<'storyline' | 'site'>('storyline');
   const [selectedId, setSelectedId] = useState<string | null>(null);
+  // Which group the selection was opened from, so a multi-tagged entry's editor opens where
+  // it was clicked rather than in the first group that happens to hold it.
+  const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [draft, setDraft] = useState<EntryForm | null>(null);
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
@@ -153,12 +156,17 @@ export function GmEditScreen() {
   // --- selection ---------------------------------------------------------
   // Opening a row seeds the draft from it; the draft is what the editor mutates, so an
   // abandoned edit never touches the entry. Both survive the tab switch.
-  const selectEntry = useCallback((id: string | null) => {
+  const selectEntry = useCallback((id: string | null, groupId?: string) => {
+    // A re-select of the same entry with no group — the save round-trip — keeps the editor
+    // in the group it is already open in, instead of jumping to the first one that holds it.
+    setSelectedGroupId((prev) =>
+      groupId !== undefined ? groupId : id !== null && id === selectedId ? prev : null
+    );
     setSelectedId(id);
     if (id === null) { setDraft(null); return; }
     const entry = runbookEntries.find((e) => e.id === id) ?? null;
     setDraft(formFromEntry(entry, checkpoints[0]?.id ?? ''));
-  }, [runbookEntries, checkpoints]);
+  }, [runbookEntries, checkpoints, selectedId]);
 
   const addTo = useCallback((storylineId: string | null) => {
     if (checkpoints.length === 0) {
@@ -171,6 +179,7 @@ export function GmEditScreen() {
     const recent = group?.entries[group.entries.length - 1] ?? null;
     const seed = formFromEntry(recent, checkpoints[0].id, storylineId ? [storylineId] : []);
     setSelectedId('__new__');
+    setSelectedGroupId(null);
     setDraft({
       ...seed,
       name: '',
@@ -389,6 +398,7 @@ export function GmEditScreen() {
           groupBy={groupBy}
           collapsed={collapsed}
           selectedId={selectedId}
+          selectedGroupId={selectedGroupId}
           checkpoints={checkpoints}
           trips={entryTrips}
           durationMinutes={durationMinutes}

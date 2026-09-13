@@ -26,8 +26,8 @@ const MIN_TABLE_W =
   COL.lastRun + 8 * 10 + 28 + 120;
 
 export function EventTable({
-  groups, sortKey, groupBy, collapsed, selectedId, checkpoints, trips, durationMinutes,
-  issuesByEntry, onToggleGroup, onSelect, onAddTo, renderExpanded,
+  groups, sortKey, groupBy, collapsed, selectedId, selectedGroupId, checkpoints, trips,
+  durationMinutes, issuesByEntry, onToggleGroup, onSelect, onAddTo, renderExpanded,
 }: {
   groups: StorylineGroup[];
   sortKey: SortKey;
@@ -35,12 +35,14 @@ export function EventTable({
   groupBy: 'storyline' | 'site';
   collapsed: Set<string>;
   selectedId: string | null;
+  /** The group the selection was opened from, when it was opened from a group row. */
+  selectedGroupId: string | null;
   checkpoints: Checkpoint[];
   trips: readonly EntryTrip[];
   durationMinutes: number;
   issuesByEntry: Map<string, Issue[]>;
   onToggleGroup: (id: string) => void;
-  onSelect: (id: string | null) => void;
+  onSelect: (id: string | null, groupId?: string) => void;
   onAddTo: (storylineId: string | null) => void;
   renderExpanded: (entry: RunbookEntry) => React.ReactNode;
 }) {
@@ -66,6 +68,21 @@ export function EventTable({
   // A row tagged twice appears under both groups; flattened, it should appear once.
   const seen = new Set<string>();
   const uniqueFlat = rows.filter((e) => (seen.has(e.id) ? false : (seen.add(e.id), true)));
+
+  // A multi-tagged entry appears under every group it carries, but it is edited in exactly
+  // one place. Rendering the editor at every occurrence (the first build did) mounted two
+  // editors on one draft: the window Ctrl+S listener registered twice, so one keypress saved
+  // twice, and scroll-into-view landed on whichever mounted last instead of where the GM
+  // clicked. The editor opens in the group it was clicked from, else the first visible group
+  // that holds the entry (a selection from the timeline or the check strip has no group).
+  const editorGroupId = (() => {
+    if (flat || !selectedId) return null;
+    const holds = (g: StorylineGroup) =>
+      !collapsed.has(g.id) && g.entries.some((e) => e.id === selectedId);
+    const clicked = groups.find((g) => g.id === selectedGroupId);
+    if (clicked && holds(clicked)) return clicked.id;
+    return groups.find(holds)?.id ?? null;
+  })();
 
   return (
     // The table never crushes its columns: below MIN_TABLE_W the whole thing scrolls
@@ -128,7 +145,7 @@ export function EventTable({
                   />
                   {!isCollapsed &&
                     sortEntries(g.entries, 'time', durationMinutes, cpName).map((e) =>
-                      e.id === selectedId ? (
+                      e.id === selectedId && g.id === editorGroupId ? (
                         <Fragment key={e.id}>{renderExpanded(e)}</Fragment>
                       ) : (
                         <Row
@@ -138,8 +155,9 @@ export function EventTable({
                           durationMinutes={durationMinutes}
                           trips={tripsByEntry.get(e.id) ?? []}
                           issues={issuesByEntry.get(e.id) ?? []}
-                          onClick={() => onSelect(e.id)}
+                          onClick={() => onSelect(e.id, g.id)}
                           tintHex={g.hex}
+                          editingElsewhere={e.id === selectedId}
                         />
                       )
                     )}
@@ -234,6 +252,7 @@ function GroupHeader({
 
 function Row({
   entry, cpName, durationMinutes, trips, issues, onClick, tintHex, groupHex, groupName,
+  editingElsewhere,
 }: {
   entry: RunbookEntry;
   cpName: (id: string | undefined) => string;
@@ -244,6 +263,8 @@ function Row({
   tintHex?: string;
   groupHex?: string;
   groupName?: string;
+  /** This entry is open in another group's copy of the row. */
+  editingElsewhere?: boolean;
 }) {
   const meta = KIND_META[entry.effect?.kind ?? 'gm-notify'];
   const span = entrySpan(entry, durationMinutes);
@@ -260,7 +281,9 @@ function Row({
         height: 30,
         borderBottom: '1px solid var(--rule-row)',
         borderLeft: tintHex ? `3px solid ${tintHex}` : '3px solid transparent',
-        background: warn ? 'rgba(232,64,42,.06)' : undefined,
+        background: editingElsewhere
+          ? 'rgba(212,137,63,.10)'
+          : warn ? 'rgba(232,64,42,.06)' : undefined,
         cursor: 'pointer',
       }}
     >
