@@ -203,9 +203,11 @@ deploying — this is the highest-risk untested surface in the repo.
    requiring `isGamePlayer`. No installed build uploads a GM's position — tracking starts only
    from `app/(app)/player/game.tsx` — so it affects nobody; and `markPlayerOut` has written
    `outAt: serverTimestamp()` since the June APK, which satisfies #99's pin. **Still not run
-   through the emulator.** Hosting went out in the same deploy (from `56bd075`), and it can
+   through the emulator.** Hosting went out in the same deploy (from `56bd075`; redeployed through `f9af53d`), and it can
    invoke two callables that are not deployed — `reviewRedemption` (#106) and `undoDeleteGame`
-   (#90). Neither fires on load; both fail on use until functions ship.
+   (#90). Neither fires on load; both fail on use until functions ship. `f9af53d` also
+   fixed hosting's cache headers: every SPA route had been served `max-age=3600`, so a GM kept
+   the previous build for up to an hour after any deploy.
 
    Originally: `firebase deploy --only firestore` (and `--only storage`). The rules gained: #99's
    spectator predicate and the `outAt` server-clock pin; the #88 `roster`; #84's cleanup

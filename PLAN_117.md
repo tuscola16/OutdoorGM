@@ -33,9 +33,14 @@ creation flows, deliberately held back until a game has actually been authored i
 > `firestore.rules` (with the `storylines` block) and the web dashboard are live at
 > `outdoor-gm.web.app`; the new view is `?ui=next` on any game's runbook, default still `legacy`.
 > The rules push carried all of Tier 13's rules too — audited against installed clients before
-> release, not emulator-tested; see ROADMAP "Not yet deployed" step 1. **Storyline create / tag /
-> collapse has not yet been exercised against the deployed rules** — that needs a signed-in GM
-> on the live origin.
+> release, not emulator-tested; see ROADMAP "Not yet deployed" step 1. **Verified live the same day, as a signed-in GM:**
+> storyline create; tagging through the editor and multi-tagging through the picker (the save left
+> every other field intact); per-storyline grouping, spans and check attribution; collapse,
+> including across the Table → Timeline switch; and delete, whose batch stripped only its own id
+> from two member entries and removed the doc. Two defects found and fixed: a multi-tagged selected
+> entry rendered **two editors**, so Ctrl+S saved twice (`d8f02f9` — now one, in the group
+> clicked); and every SPA route was served `max-age=3600`, so a GM kept the previous build for up
+> to an hour after any deploy (`f9af53d`, `firebase.json`).
 
 Everything the views read is already subscribed in `web/src/context/GameContext.tsx` —
 `runbookEntries`, `checkpoints`, `members`, `entryTrips`, `arrivals`, `scheduledEvents`. Phase 0
