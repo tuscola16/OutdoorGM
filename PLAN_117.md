@@ -28,12 +28,14 @@ creation flows, deliberately held back until a game has actually been authored i
 | 3 | ✅ **Built.** Chronology checks in `common/`, surfaced in both views + 11 tests | 1, 2 |
 | 4 | The drag layer, **6a** draw-on-row, **6b** the cadence builder — **not started** | 2, 3 |
 
-> ### ⚠️ Blocked on one deploy
+> ### ✅ Deployed 2026-09-13 — rules and hosting
 >
-> **`firestore.rules` has not been deployed, so `storylines` reads and writes are denied** and
-> every entry renders under "Untagged". Everything else works against the live game. The deploy
-> is a single-file push that also carries **all of Tier 13's never-emulator-tested rules**, which
-> is why it is not a side effect of this build — see [Verification](#verification).
+> `firestore.rules` (with the `storylines` block) and the web dashboard are live at
+> `outdoor-gm.web.app`; the new view is `?ui=next` on any game's runbook, default still `legacy`.
+> The rules push carried all of Tier 13's rules too — audited against installed clients before
+> release, not emulator-tested; see ROADMAP "Not yet deployed" step 1. **Storyline create / tag /
+> collapse has not yet been exercised against the deployed rules** — that needs a signed-in GM
+> on the live origin.
 
 Everything the views read is already subscribed in `web/src/context/GameContext.tsx` —
 `runbookEntries`, `checkpoints`, `members`, `entryTrips`, `arrivals`, `scheduledEvents`. Phase 0

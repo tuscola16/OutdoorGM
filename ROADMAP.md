@@ -12,7 +12,8 @@ detail in git + the README) rather than being renumbered.
 
 > ## ⚠️ Where this stands (2026-09-08, end of the Tier 13 build)
 >
-> **Everything through Tier 13 is written except #86; none of it has been deployed or run.**
+> **Everything through Tier 13 is written except #86; none of it has run.** The Firestore rules and the web dashboard went out
+> 2026-09-13; **functions and the app build have not.**
 > Treat every "Built" note in this file as *written and reviewed*, never as *seen working* —
 > the deploy order and the first-run list are in
 > **[Not yet deployed, not yet verified](#not-yet-deployed-not-yet-verified)** immediately below.
@@ -183,7 +184,8 @@ Tier 11 is closed and **#57** per-GM teams is dropped.
 
 ## Not yet deployed, not yet verified
 
-**Nothing from Tier 12 or Tier 13 has been deployed or run on a device.** Everything typechecks
+**Nothing from Tier 12 or Tier 13 has run on a device.** Rules and hosting were deployed
+2026-09-13 (step 1 below); functions and the app build were not. Everything typechecks
 across all three surfaces (mobile, `functions/`, `web/`) and 158 unit tests pass. That is all
 that is true.
 
@@ -195,7 +197,17 @@ deploying — this is the highest-risk untested surface in the repo.
 
 **Three things must happen together, in this order.**
 
-1. **`firebase deploy --only firestore`** (and `--only storage`). The rules gained: #99's
+1. ✅ **Rules deployed 2026-09-13** — `firestore:rules` only; storage rules and indexes were
+   not pushed. Diffed against the live rules first (last released at `fc0bdbc`, 2026-08-15):
+   every change is additive for clients already in the field **except** `locations` writes now
+   requiring `isGamePlayer`. No installed build uploads a GM's position — tracking starts only
+   from `app/(app)/player/game.tsx` — so it affects nobody; and `markPlayerOut` has written
+   `outAt: serverTimestamp()` since the June APK, which satisfies #99's pin. **Still not run
+   through the emulator.** Hosting went out in the same deploy (from `56bd075`), and it can
+   invoke two callables that are not deployed — `reviewRedemption` (#106) and `undoDeleteGame`
+   (#90). Neither fires on load; both fail on use until functions ship.
+
+   Originally: `firebase deploy --only firestore` (and `--only storage`). The rules gained: #99's
    spectator predicate and the `outAt` server-clock pin; the #88 `roster`; #84's cleanup
    carve-outs; #90's soft-delete guard; and from Tier 13 — `obligations`, `items`,
    `redemptions`, `rules` and `summary`; #102's `spectator` pin; #115's write-once death
@@ -758,7 +770,7 @@ its bundle ID / SHA-1 and the Maps SDK in Cloud Console before wide release. Con
 
 ## Suggested order
 
-1. **Deploy and verify.** Rules → functions → **a build rolled out to everyone**, in that order,
+1. **Deploy and verify.** Rules (✅ 2026-09-13) → functions → **a build rolled out to everyone**, in that order,
    then a first run. This is the whole of
    [Not yet deployed, not yet verified](#not-yet-deployed-not-yet-verified), and it blocks
    everything: two tiers of work have been written since anything was last seen running.
