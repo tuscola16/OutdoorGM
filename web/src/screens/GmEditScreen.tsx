@@ -2,14 +2,18 @@ import { useCallback, useEffect, useMemo, useState } from 'react';
 import { useNavigate, useParams } from 'react-router-dom';
 import { useGame } from '@/context/GameContext';
 import {
-  addStoryline, deleteStoryline, gameConfig, updateStoryline,
+  addRunbookEntries, addStoryline, deleteStoryline, gameConfig, setEntryStorylines,
+  updateRunbookEntries, updateRunbookEntry, updateStoryline,
 } from '@/services/gameService';
 import { friendlyError } from '@/services/errorUtils';
 import {
-  groupBySite, groupByStoryline, nextColor, readCollapsed, silentCheckpoints, toMillis,
-  writeCollapsed,
+  boundMinutes, groupBySite, groupByStoryline, nextColor, readCollapsed, silentCheckpoints,
+  toMillis, writeCollapsed,
 } from '@/services/storylines';
-import { formFromEntry, type EntryForm } from '@/services/runbookWrite';
+import { buildEntryPayload, forCreate, formFromEntry, type EntryForm } from '@/services/runbookWrite';
+import { announcementGap, renameSite, retimeData, shiftUpdates, siblingPlan } from '@/services/cadence';
+import { DoTheSame, FitsTheCadence } from '@/components/gm-edit/DrawExtras';
+import type { DrawResult } from '@/components/gm-edit/useLaneDrag';
 import { storylineIssues, type Issue } from '@shared/common/storylineChecks';
 import { EventTable, type SortKey } from '@/components/gm-edit/EventTable';
 import { ExpandedRow } from '@/components/gm-edit/ExpandedRow';
@@ -41,7 +45,8 @@ export function GmEditScreen() {
   const { gameId } = useParams<{ gameId: string }>();
   const navigate = useNavigate();
   const {
-    game, phase, checkpoints, runbookEntries, storylines, members, entryTrips, loadGame, clearGame,
+    game, phase, checkpoints, runbookEntries, storylines, members, entryTrips, scheduledEvents,
+    loadGame, clearGame,
   } = useGame();
 
   useEffect(() => {
@@ -63,6 +68,11 @@ export function GmEditScreen() {
   // it was clicked rather than in the first group that happens to hold it.
   const [selectedGroupId, setSelectedGroupId] = useState<string | null>(null);
   const [draft, setDraft] = useState<EntryForm | null>(null);
+  // Phase 4 (6a): the span the GM drew, while its new event is open. `siblingChecked` null
+  // means "the default" — every sibling that fits is ticked.
+  const [drawn, setDrawn] = useState<DrawResult | null>(null);
+  const [siblingChecked, setSiblingChecked] = useState<Set<string> | null>(null);
+  const [gapKept, setGapKept] = useState(false);
   const [filter, setFilter] = useState('');
   const [busy, setBusy] = useState(false);
 
@@ -163,7 +173,7 @@ export function GmEditScreen() {
       groupId !== undefined ? groupId : id !== null && id === selectedId ? prev : null
     );
     setSelectedId(id);
-    if (id === null) { setDraft(null); return; }
+    if (id === null) { setDraft(null); setDrawn(null); return; }
     const entry = runbookEntries.find((e) => e.id === id) ?? null;
     setDraft(formFromEntry(entry, checkpoints[0]?.id ?? ''));
   }, [runbookEntries, checkpoints, selectedId]);
@@ -180,6 +190,7 @@ export function GmEditScreen() {
     const seed = formFromEntry(recent, checkpoints[0].id, storylineId ? [storylineId] : []);
     setSelectedId('__new__');
     setSelectedGroupId(null);
+    setDrawn(null);
     setDraft({
       ...seed,
       name: '',
@@ -225,6 +236,142 @@ export function GmEditScreen() {
     catch (err) { window.alert(friendlyError(err)); }
   }
 
+  // --- Phase 4: authoring on the timeline --------------------------------
+  async function retime(entryId: string, start: number, end: number) {
+    if (!gameId) return;
+    try { await updateRunbookEntry(gameId, entryId, retimeData(start, end)); }
+    catch (err) { window.alert(friendlyError(err)); }
+  }
+
+  /** Every timed member moves together, in one batch, so the gaps between them survive. */
+  async function shift(groupId: string, delta: number) {
+    const g = groups.find((x) => x.id === groupId);
+    if (!gameId || !g) return;
+    const updates = shiftUpdates(g.entries, delta, durationMinutes);
+    if (updates.length === 0) return;
+    try { await updateRunbookEntries(gameId, updates); }
+    catch (err) { window.alert(friendlyError(err)); }
+  }
+
+  /**
+   * Dropping a lane on a storyline header moves it there: the tag it was dragged *from* is
+   * swapped for the one it landed on, and any other tags it carries are kept. From Untagged,
+   * it simply gains the tag.
+   */
+  async function retag(entryId: string, fromGroupId: string, toGroupId: string) {
+    const e = runbookEntries.find((x) => x.id === entryId);
+    if (!gameId || !e) return;
+    const known = new Set(storylines.map((sl) => sl.id));
+    const kept = (e.storylineIds ?? []).filter((id) => known.has(id) && id !== fromGroupId);
+    const next = kept.includes(toGroupId) ? kept : [...kept, toGroupId];
+    try { await setEntryStorylines(gameId, entryId, next); }
+    catch (err) { window.alert(friendlyError(err)); }
+  }
+
+  /** A span drawn on a lane opens a new timed event, seeded from the storyline's latest member. */
+  function draw(d: DrawResult) {
+    if (checkpoints.length === 0) {
+      window.alert('Add a checkpoint on the map first — an event has to happen somewhere.');
+      return;
+    }
+    const group = groups.find((g) => g.id === d.groupId);
+    const recent = group?.entries[group.entries.length - 1] ?? null;
+    const checkpointId = d.checkpointId ?? recent?.checkpointId ?? checkpoints[0].id;
+    const seed = formFromEntry(recent, checkpointId, d.storylineId ? [d.storylineId] : []);
+    setDrawn(d);
+    setSiblingChecked(null);
+    setGapKept(false);
+    setSelectedId('__new__');
+    setSelectedGroupId(null);
+    setDraft({
+      ...seed,
+      checkpointId,
+      name: '',
+      trigger: 'timed',
+      startAt: { kind: 'time', atMinute: d.start },
+      endAt: { kind: 'time', atMinute: d.end },
+      storylineIds: d.storylineId ? [d.storylineId] : [],
+      slots: [],
+      defaultNone: false,
+      targeted: false,
+      playerIds: [],
+      trapKitCode: null,
+    });
+  }
+
+  // The plan for the open drawn event, from the draft's *current* window — the GM may retype
+  // the times in the sentence after drawing, and the panels follow.
+  const drawPlan = useMemo(() => {
+    if (selectedId !== '__new__' || !drawn || !draft || draft.trigger !== 'timed') return null;
+    const start = boundMinutes(draft.startAt, durationMinutes) ?? drawn.start;
+    const end = boundMinutes(draft.endAt, durationMinutes) ?? drawn.end;
+    const group = drawn.storylineId ? groups.find((g) => g.storyline?.id === drawn.storylineId) : null;
+    return {
+      start,
+      end,
+      siblings: group
+        ? siblingPlan({ checkpointId: draft.checkpointId, start, end }, group.entries, runbookEntries, checkpoints, durationMinutes)
+        : [],
+      gap: announcementGap(draft.checkpointId, start, runbookEntries, scheduledEvents, durationMinutes),
+    };
+  }, [selectedId, drawn, draft, durationMinutes, groups, runbookEntries, checkpoints, scheduledEvents]);
+
+  const checkedSiblings = drawPlan
+    ? siblingChecked ?? new Set(drawPlan.siblings.filter((r) => r.status === 'ok').map((r) => r.checkpointId))
+    : new Set<string>();
+  const siblingsToWrite = drawPlan?.siblings.filter((r) => r.status === 'ok' && checkedSiblings.has(r.checkpointId)) ?? [];
+
+  /** Writes the drawn event and every ticked sibling in one batch. */
+  async function createDrawn(form: EntryForm): Promise<void> {
+    if (!gameId) return;
+    const siteName = checkpoints.find((c) => c.id === form.checkpointId)?.name ?? '';
+    const forms: EntryForm[] = [
+      form,
+      ...siblingsToWrite.map((r) => ({
+        ...form,
+        checkpointId: r.checkpointId,
+        name: renameSite(form.name, siteName, r.name),
+        startAt: { kind: 'time' as const, atMinute: r.start },
+        endAt: { kind: 'time' as const, atMinute: r.end },
+        effect: { ...form.effect, message: renameSite(form.effect.message ?? '', siteName, r.name) },
+      })),
+    ];
+    const rows = forms.map((f) => forCreate(buildEntryPayload(f, null)));
+    await addRunbookEntries(gameId, rows as unknown as Omit<RunbookEntry, 'id' | 'createdAt'>[]);
+    setDrawn(null);
+  }
+
+  const drawExtras = drawPlan ? (
+    <>
+      {drawPlan.gap && !gapKept && (
+        <FitsTheCadence
+          gap={drawPlan.gap}
+          onTighten={() => {
+            const len = drawPlan.end - drawPlan.start;
+            const to = drawPlan.gap!.tightenTo;
+            setDraft((d) => d && {
+              ...d,
+              startAt: { kind: 'time', atMinute: to },
+              endAt: { kind: 'time', atMinute: Math.min(durationMinutes, to + len) },
+            });
+          }}
+          onKeep={() => setGapKept(true)}
+        />
+      )}
+      {drawPlan.siblings.length > 0 && (
+        <DoTheSame
+          rows={drawPlan.siblings}
+          checked={checkedSiblings}
+          onToggle={(id) => {
+            const next = new Set(checkedSiblings);
+            if (next.has(id)) next.delete(id); else next.add(id);
+            setSiblingChecked(next);
+          }}
+        />
+      )}
+    </>
+  ) : undefined;
+
   const selectedEntry = selectedId && selectedId !== '__new__'
     ? runbookEntries.find((e) => e.id === selectedId) ?? null
     : null;
@@ -245,6 +392,13 @@ export function GmEditScreen() {
         onCollapse={() => selectEntry(null)}
         onSaved={(id) => selectEntry(id)}
         onDeleted={() => selectEntry(null)}
+        rightRailExtra={entry ? undefined : drawExtras}
+        onCreate={!entry && drawPlan ? createDrawn : undefined}
+        createLabel={
+          !entry && drawPlan
+            ? `Create ${1 + siblingsToWrite.length} event${siblingsToWrite.length ? 's' : ''}`
+            : undefined
+        }
       />
     ) : null;
 
@@ -422,6 +576,11 @@ export function GmEditScreen() {
           issuesByEntry={issuesByEntry}
           onToggleGroup={toggleGroup}
           onSelect={selectEntry}
+          groupBy={groupBy}
+          onRetime={retime}
+          onDraw={draw}
+          onRetag={retag}
+          onShift={shift}
         />
       )}
 

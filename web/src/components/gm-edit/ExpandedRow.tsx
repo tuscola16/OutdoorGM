@@ -23,7 +23,7 @@ import type { Checkpoint, RunbookEntry, Storyline } from '@shared/types';
  */
 export function ExpandedRow({
   gameId, entry, form, setForm, storylines, checkpoints, players, durationMinutes,
-  allEntries, issues, onCollapse, onSaved, onDeleted,
+  allEntries, issues, onCollapse, onSaved, onDeleted, rightRailExtra, onCreate, createLabel,
 }: {
   gameId: string;
   entry: RunbookEntry | null;
@@ -39,6 +39,14 @@ export function ExpandedRow({
   onCollapse: () => void;
   onSaved: (id: string) => void;
   onDeleted: () => void;
+  /** Phase 4 (6a): extra right-rail panels — "fits the cadence", "do the same for the others". */
+  rightRailExtra?: React.ReactNode;
+  /**
+   * Phase 4 (6a): replaces the single create for a new entry — a drawn event can write itself
+   * and its siblings in one go. Resolve with the id to keep open, or nothing to collapse.
+   */
+  onCreate?: (form: EntryForm) => Promise<string | void>;
+  createLabel?: string;
 }) {
   const [busy, setBusy] = useState(false);
   const rootRef = useRef<HTMLDivElement>(null);
@@ -71,6 +79,18 @@ export function ExpandedRow({
   async function save() {
     if (!form.checkpointId) { window.alert('Pick a site.'); return; }
     if (!form.name.trim()) { window.alert('Name this event.'); return; }
+    if (!entry && onCreate) {
+      setBusy(true);
+      try {
+        const id = await onCreate(form);
+        if (id) onSaved(id); else onCollapse();
+      } catch (err) {
+        window.alert(friendlyError(err));
+      } finally {
+        setBusy(false);
+      }
+      return;
+    }
     const payload = buildEntryPayload(form, entry);
     setBusy(true);
     try {
@@ -291,6 +311,8 @@ export function ExpandedRow({
             </div>
           )}
 
+          {rightRailExtra}
+
           <div>
             <div style={{ ...sectionLabel, marginBottom: 7 }}>Also</div>
             <Toggle
@@ -336,7 +358,7 @@ export function ExpandedRow({
                 fontWeight: 700,
               }}
             >
-              {busy ? 'Saving…' : entry ? 'Save' : 'Create'}
+              {busy ? 'Saving…' : entry ? 'Save' : createLabel ?? 'Create'}
             </button>
           </div>
         </div>

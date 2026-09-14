@@ -1672,6 +1672,12 @@ export interface ScheduledEvent {
   doneAt?: FsTimestamp | null;
   doneBy?: string | null;
   doneByName?: string | null;
+  /**
+   * ROADMAP #117: storyline tags, the same organisational field `RunbookEntry` carries.
+   * Lets a cadence's clock-fired announcements and reveals sit in the storyline beside the
+   * windows they announce. `runScheduledEvents` never reads it.
+   */
+  storylineIds?: string[];
   createdAt: FsTimestamp;
 }
 

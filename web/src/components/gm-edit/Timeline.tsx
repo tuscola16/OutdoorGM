@@ -6,6 +6,10 @@ import {
   entrySpan, fmtElapsed, timelineShape, tint, tripMinutes, type StorylineGroup,
 } from '@/services/storylines';
 import { GUTTER, ROW_H, columnLabel } from './styles';
+import { useLaneDrag, type DrawResult, type LaneDrag } from './useLaneDrag';
+import { shiftRange } from '@/services/cadence';
+import { UNPLACED_ID } from '@/services/storylines';
+import type { PointerEvent as ReactPointerEvent } from 'react';
 import type { Issue } from '@shared/common/storylineChecks';
 import type { Checkpoint, EntryTrip, GamePhase, RunbookEntry } from '@shared/types';
 
@@ -21,7 +25,8 @@ import type { Checkpoint, EntryTrip, GamePhase, RunbookEntry } from '@shared/typ
  */
 export function Timeline({
   groups, collapsed, selectedId, checkpoints, silent, trips, durationMinutes, startedAtMs,
-  phase, issuesByEntry, onToggleGroup, onSelect,
+  phase, issuesByEntry, onToggleGroup, onSelect, groupBy = 'storyline', onRetime, onDraw, onRetag,
+  onShift,
 }: {
   groups: StorylineGroup[];
   collapsed: Set<string>;
@@ -34,9 +39,30 @@ export function Timeline({
   phase: GamePhase;
   issuesByEntry: Map<string, Issue[]>;
   onToggleGroup: (id: string) => void;
-  onSelect: (id: string) => void;
+  onSelect: (id: string, groupId?: string) => void;
+  /** Which axis the lanes are grouped on — decides what a header draw or drop means. */
+  groupBy?: 'storyline' | 'site';
+  /**
+   * Phase 4 authoring. Absent = read-only. Present, bars move and resize, empty lane space
+   * draws, a lane dragged onto a storyline header re-tags, and expanded storylines shift.
+   */
+  onRetime?: (entryId: string, start: number, end: number) => void;
+  onDraw?: (d: DrawResult) => void;
+  onRetag?: (entryId: string, fromGroupId: string, toGroupId: string) => void;
+  onShift?: (groupId: string, delta: number) => void;
 }) {
   const now = useNow(30000);
+  const editable = !!onRetime;
+  const canRetag = !!onRetag && groupBy === 'storyline';
+  const lanesRef = useRef<HTMLDivElement>(null);
+  const { drag, beginBar, beginDraw, beginRetag, consumeClick } = useLaneDrag({
+    durationMinutes,
+    enabled: editable,
+    getScrollEl: () => lanesRef.current,
+    onRetime: (id, start, end) => onRetime?.(id, start, end),
+    onDraw: (d) => onDraw?.(d),
+    onRetag: (id, from, to) => onRetag?.(id, from, to),
+  });
 
   /**
    * The pixel width of the bar track, measured.
@@ -122,7 +148,7 @@ export function Timeline({
       <NowGutter pct={nowPct} />
 
       {/* Lanes */}
-      <div style={{ flex: 1, minHeight: 0, overflowY: 'auto', position: 'relative' }}>
+      <div ref={lanesRef} style={{ flex: 1, minHeight: 0, overflowY: 'auto', position: 'relative' }}>
         {nowPct !== null && (
           <div
             style={{
@@ -148,7 +174,20 @@ export function Timeline({
                 height={ROW_H.storyline}
                 hex={g.hex}
                 tintAlpha={0.08}
-                onClick={() => onToggleGroup(g.id)}
+                onClick={() => { if (!consumeClick()) onToggleGroup(g.id); }}
+                dropTargetId={canRetag && g.storyline ? g.id : undefined}
+                highlight={drag?.kind === 'retag' && drag.moved && drag.overGroupId === g.id && drag.fromGroupId !== g.id}
+                onTrackPointerDown={
+                  editable
+                    ? (e) => beginDraw(
+                        e,
+                        `header:${g.id}`,
+                        g.id,
+                        groupBy === 'storyline' ? g.storyline?.id ?? null : null,
+                        groupBy === 'site' && g.id !== UNPLACED_ID ? g.id : null
+                      )
+                    : undefined
+                }
                 gutter={
                   <>
                     <span style={{ fontSize: 10, color: g.hex }}>{isCollapsed ? '▸' : '▾'}</span>
@@ -179,6 +218,13 @@ export function Timeline({
                     {g.count} event{g.count === 1 ? '' : 's'} · nothing on the clock
                   </span>
                 )}
+                <DrawGhost drag={drag} laneId={`header:${g.id}`} durationMinutes={durationMinutes} />
+                {onShift && groupBy === 'storyline' && g.storyline && !isCollapsed && (
+                  <ShiftControls
+                    range={shiftRange(g.entries, durationMinutes)}
+                    onShift={(delta) => onShift(g.id, delta)}
+                  />
+                )}
               </LaneRow>
 
               {/* Member rows */}
@@ -204,8 +250,16 @@ export function Timeline({
                     trips={tripsByEntry.get(e.id) ?? []}
                     startedAtMs={startedAtMs}
                     issues={issuesByEntry.get(e.id) ?? []}
-                    onClick={() => onSelect(e.id)}
+                    onClick={() => { if (!consumeClick()) onSelect(e.id, g.id); }}
                     trackPx={trackPx}
+                    groupId={g.id}
+                    storylineId={groupBy === 'storyline' ? g.storyline?.id ?? null : null}
+                    editable={editable}
+                    canRetag={canRetag}
+                    drag={drag}
+                    beginBar={beginBar}
+                    beginDraw={beginDraw}
+                    beginRetag={beginRetag}
                   />
                 ))}
             </Fragment>
@@ -260,6 +314,30 @@ export function Timeline({
           </div>
         )}
       </div>
+
+      {drag?.kind === 'retag' && drag.moved && (
+        <div
+          style={{
+            position: 'fixed',
+            left: drag.x + 12,
+            top: drag.y + 10,
+            zIndex: 1100,
+            pointerEvents: 'none',
+            padding: '4px 9px',
+            borderRadius: 6,
+            background: 'var(--surface-elevated)',
+            border: `1px solid ${drag.overGroupId && drag.overGroupId !== drag.fromGroupId ? 'var(--accent)' : 'var(--border)'}`,
+            boxShadow: '0 6px 20px rgba(0,0,0,.5)',
+            fontSize: 11.5,
+            whiteSpace: 'nowrap',
+          }}
+        >
+          ↳ {drag.entryName}
+          <span style={{ marginLeft: 8, font: '500 10px var(--mono)', color: 'var(--text-secondary)' }}>
+            {drag.overGroupId && drag.overGroupId !== drag.fromGroupId ? 'drop to move it here' : 'drop on a storyline'}
+          </span>
+        </div>
+      )}
     </div>
   );
 }
@@ -294,7 +372,8 @@ function NowGutter({ pct }: { pct: number | null }) {
 
 /** One row: fixed label gutter + a relative, clipped track. */
 function LaneRow({
-  height, hex, tintAlpha, gutter, children, onClick, selected,
+  height, hex, tintAlpha, gutter, children, onClick, selected, onTrackPointerDown,
+  onGutterPointerDown, dropTargetId, highlight,
 }: {
   height: number;
   hex: string;
@@ -303,19 +382,30 @@ function LaneRow({
   children?: React.ReactNode;
   onClick?: () => void;
   selected?: boolean;
+  /** Press on empty track space — the draw gesture. */
+  onTrackPointerDown?: (e: ReactPointerEvent) => void;
+  /** Press on the label gutter — the re-tag gesture. */
+  onGutterPointerDown?: (e: ReactPointerEvent) => void;
+  /** Marks a storyline header as somewhere a lane can be dropped. */
+  dropTargetId?: string;
+  highlight?: boolean;
 }) {
   return (
     <div
       onClick={onClick}
+      data-group-header={dropTargetId ? '' : undefined}
+      data-group-id={dropTargetId}
       style={{
         display: 'flex',
         height,
         borderBottom: '1px solid var(--rule-lane)',
         background: selected ? 'rgba(212,137,63,.13)' : tintAlpha ? tint(hex, tintAlpha) : undefined,
+        boxShadow: highlight ? 'inset 0 0 0 2px var(--accent)' : undefined,
         cursor: onClick ? 'pointer' : undefined,
       }}
     >
       <div
+        onPointerDown={onGutterPointerDown}
         style={{
           width: GUTTER,
           flexShrink: 0,
@@ -326,11 +416,25 @@ function LaneRow({
           borderRight: '1px solid var(--rule-soft)',
           borderLeft: `3px solid ${hex}`,
           overflow: 'hidden',
+          cursor: onGutterPointerDown ? 'grab' : undefined,
+          userSelect: onGutterPointerDown ? 'none' : undefined,
         }}
       >
         {gutter}
       </div>
-      <div style={{ flex: 1, position: 'relative', overflow: 'hidden' }}>{children}</div>
+      <div
+        data-track=""
+        onPointerDown={onTrackPointerDown}
+        style={{
+          flex: 1,
+          position: 'relative',
+          overflow: 'hidden',
+          cursor: onTrackPointerDown ? 'crosshair' : undefined,
+          userSelect: onTrackPointerDown ? 'none' : undefined,
+        }}
+      >
+        {children}
+      </div>
     </div>
   );
 }
@@ -394,6 +498,7 @@ function RollUp({
 
 function EventLane({
   entry, hex, selected, siteName, durationMinutes, trips, startedAtMs, issues, onClick, trackPx,
+  groupId, storylineId, editable, canRetag, drag, beginBar, beginDraw, beginRetag,
 }: {
   entry: RunbookEntry;
   hex: string;
@@ -406,9 +511,23 @@ function EventLane({
   startedAtMs: number | null;
   issues: Issue[];
   onClick: () => void;
+  groupId: string;
+  storylineId: string | null;
+  editable: boolean;
+  canRetag: boolean;
+  drag: LaneDrag | null;
+  beginBar: (e: ReactPointerEvent, kind: 'move' | 'resize-start' | 'resize-end', entryId: string, start: number, end: number) => void;
+  beginDraw: (e: ReactPointerEvent, laneId: string, groupId: string, storylineId: string | null, checkpointId: string | null) => void;
+  beginRetag: (e: ReactPointerEvent, entryId: string, entryName: string, fromGroupId: string) => void;
 }) {
   const meta = KIND_META[entry.effect?.kind ?? 'gm-notify'];
-  const shape = timelineShape(entry, durationMinutes);
+  // While this entry's bar is being dragged, draw it where the pointer has it, not where
+  // Firestore last said it was.
+  const dragging = drag && drag.kind !== 'draw' && drag.kind !== 'retag' && drag.entryId === entry.id ? drag : null;
+  const shape = dragging
+    ? { kind: 'window' as const, start: dragging.curStart, end: dragging.curEnd }
+    : timelineShape(entry, durationMinutes);
+  const laneId = `entry:${entry.id}`;
   const warn = issues.find((i) => i.severity === 'warn');
 
   return (
@@ -418,6 +537,8 @@ function EventLane({
       tintAlpha={0.05}
       selected={selected}
       onClick={onClick}
+      onTrackPointerDown={editable ? (e) => beginDraw(e, laneId, groupId, storylineId, entry.checkpointId ?? null) : undefined}
+      onGutterPointerDown={canRetag ? (e) => beginRetag(e, entry.id, entry.name || siteName, groupId) : undefined}
       gutter={
         <>
           <span style={{ width: 26 }} />
@@ -437,7 +558,16 @@ function EventLane({
         </>
       }
     >
-      <Bar shape={shape} entry={entry} durationMinutes={durationMinutes} color={meta.color} trackPx={trackPx} />
+      <Bar
+        shape={shape}
+        entry={entry}
+        durationMinutes={durationMinutes}
+        color={meta.color}
+        trackPx={trackPx}
+        dragging={!!dragging}
+        onBarPointerDown={editable ? (e, kind, start, end) => beginBar(e, kind, entry.id, start, end) : undefined}
+      />
+      <DrawGhost drag={drag} laneId={laneId} durationMinutes={durationMinutes} />
       <Fires trips={trips} startedAtMs={startedAtMs} durationMinutes={durationMinutes} />
       {warn && (
         <span
@@ -476,13 +606,17 @@ function EventLane({
  *    as a chip past the right edge. This is the single most common way this layout breaks.
  */
 function Bar({
-  shape, entry, durationMinutes, color, trackPx,
+  shape, entry, durationMinutes, color, trackPx, dragging = false, onBarPointerDown,
 }: {
   shape: ReturnType<typeof timelineShape>;
   entry: RunbookEntry;
   durationMinutes: number;
   color: string;
   trackPx: number;
+  /** True while the pointer holds this bar: the label becomes the live time. */
+  dragging?: boolean;
+  /** Present only for editable timed windows. */
+  onBarPointerDown?: (e: ReactPointerEvent, kind: 'move' | 'resize-start' | 'resize-end', start: number, end: number) => void;
 }) {
   const label = entry.effect?.message?.trim() || entry.name;
 
@@ -533,12 +667,20 @@ function Bar({
   // **Measured, not percentage.** Below ~96px a bar cannot hold a readable message, so the
   // label goes outside as a chip past the right edge. Before the first measurement lands,
   // assume it does not fit — a label briefly outside is fine, a clipped one is not.
-  const roomy = trackPx > 0 && (widthPct / 100) * trackPx >= 96;
+  const roomy = !dragging && trackPx > 0 && (widthPct / 100) * trackPx >= 96;
+  const barPx = trackPx > 0 ? (widthPct / 100) * trackPx : 0;
+  // Edge handles only where they leave a body to grab; a sliver of a bar is all body.
+  const handles = !!onBarPointerDown && barPx >= 18;
 
   return (
     <>
       <span
+        onPointerDown={onBarPointerDown ? (e) => onBarPointerDown(e, 'move', shape.start, shape.end) : undefined}
+        title={onBarPointerDown ? 'Drag to move · drag an edge to resize' : undefined}
         style={{
+          cursor: onBarPointerDown ? (dragging ? 'grabbing' : 'grab') : undefined,
+          touchAction: onBarPointerDown ? 'none' : undefined,
+          boxShadow: dragging ? '0 0 0 2px var(--accent)' : undefined,
           position: 'absolute',
           left: `${left}%`,
           width: `${widthPct}%`,
@@ -560,6 +702,18 @@ function Bar({
         }}
       >
         {roomy ? label : ''}
+        {handles && (
+          <>
+            <span
+              onPointerDown={(e) => onBarPointerDown!(e, 'resize-start', shape.start, shape.end)}
+              style={{ position: 'absolute', left: 0, top: 0, bottom: 0, width: 6, cursor: 'ew-resize' }}
+            />
+            <span
+              onPointerDown={(e) => onBarPointerDown!(e, 'resize-end', shape.start, shape.end)}
+              style={{ position: 'absolute', right: 0, top: 0, bottom: 0, width: 6, cursor: 'ew-resize' }}
+            />
+          </>
+        )}
       </span>
       {!roomy && (
         <span
@@ -569,11 +723,14 @@ function Bar({
             top: 9,
             fontSize: 9.5,
             fontWeight: 600,
-            color,
+            color: dragging ? 'var(--accent)' : color,
+            font: dragging ? '700 10px var(--mono)' : undefined,
             whiteSpace: 'nowrap',
           }}
         >
-          {Math.round(shape.end - shape.start)} min · {label}
+          {dragging
+            ? `${fmtElapsed(shape.start)} → ${fmtElapsed(shape.end)} · ${Math.round(shape.end - shape.start)} min`
+            : `${Math.round(shape.end - shape.start)} min · ${label}`}
         </span>
       )}
     </>
@@ -618,6 +775,93 @@ function Fires({
         );
       })}
     </>
+  );
+}
+
+/** The span being drawn, with its live times. Renders only on the lane the draw began on. */
+function DrawGhost({ drag, laneId, durationMinutes }: { drag: LaneDrag | null; laneId: string; durationMinutes: number }) {
+  if (!drag || drag.kind !== 'draw' || !drag.moved || drag.laneId !== laneId) return null;
+  const a = Math.min(drag.anchor, drag.cur);
+  const b = Math.max(drag.anchor, drag.cur);
+  const left = (a / durationMinutes) * 100;
+  const width = ((b - a) / durationMinutes) * 100;
+  return (
+    <>
+      <span
+        style={{
+          position: 'absolute',
+          left: `${left}%`,
+          width: `${width}%`,
+          top: 4,
+          bottom: 4,
+          minWidth: 2,
+          boxSizing: 'border-box',
+          border: '1px dashed var(--accent)',
+          background: 'rgba(212,137,63,.16)',
+          borderRadius: 5,
+          pointerEvents: 'none',
+        }}
+      />
+      <span
+        style={{
+          position: 'absolute',
+          left: `calc(${left + width}% + 6px)`,
+          top: 8,
+          font: '700 10px var(--mono)',
+          color: 'var(--accent)',
+          whiteSpace: 'nowrap',
+          pointerEvents: 'none',
+        }}
+      >
+        ✎ {fmtElapsed(a)} → {fmtElapsed(b)}
+      </span>
+    </>
+  );
+}
+
+/**
+ * Move a whole storyline by ±5 or ±15 minutes, keeping the gaps between its members.
+ *
+ * A delta that would push any member off the clock is disabled rather than clamped per
+ * member — see `shiftRange`.
+ */
+function ShiftControls({
+  range, onShift,
+}: {
+  range: { min: number; max: number } | null;
+  onShift: (delta: number) => void;
+}) {
+  if (!range) return null;
+  return (
+    <span
+      onPointerDown={(e) => e.stopPropagation()}
+      onClick={(e) => e.stopPropagation()}
+      style={{ position: 'absolute', right: 6, top: 8, display: 'flex', gap: 3 }}
+    >
+      {[-15, -5, 5, 15].map((d) => {
+        const ok = d >= range.min && d <= range.max;
+        return (
+          <button
+            key={d}
+            type="button"
+            disabled={!ok}
+            title={ok ? `Shift every timed event ${d > 0 ? 'later' : 'earlier'} by ${Math.abs(d)} min` : 'That would push an event off the clock'}
+            onClick={() => onShift(d)}
+            style={{
+              font: '500 10px var(--mono)',
+              padding: '2px 6px',
+              borderRadius: 5,
+              border: '1px solid var(--border)',
+              background: 'var(--surface-row)',
+              color: ok ? 'var(--text-secondary)' : 'var(--text-muted)',
+              cursor: ok ? 'pointer' : 'not-allowed',
+            }}
+          >
+            {d > 0 ? `+${d}` : `−${Math.abs(d)}`}m
+          </button>
+        );
+      })}
+    </span>
   );
 }
 

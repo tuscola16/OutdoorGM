@@ -305,7 +305,7 @@ const scheduledActionFor = (key: ScheduledKey) => SCHEDULED_ACTIONS.find((a) => 
 const keyForScheduled = (ev: ScheduledEvent): ScheduledKey =>
   ev.template === 'player-count' ? 'player-count' : (ev.type as ScheduledKey);
 
-function ScheduledAnnouncementsModal({
+export function ScheduledAnnouncementsModal({
   gameId, events, checkpoints, crew, onClose,
 }: {
   gameId: string;

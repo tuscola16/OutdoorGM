@@ -926,6 +926,23 @@ export async function updateRunbookEntry(
   );
 }
 
+/**
+ * Apply many narrow runbook updates in one batch (#117 phase 4) — a storyline shift moves
+ * every member together, and a half-applied shift would change the gaps it exists to keep.
+ */
+export async function updateRunbookEntries(
+  gameId: string,
+  updates: readonly { id: string; data: Record<string, unknown> }[]
+): Promise<void> {
+  for (let i = 0; i < updates.length; i += IMPORT_CHUNK) {
+    const batch = writeBatch(db);
+    updates.slice(i, i + IMPORT_CHUNK).forEach((u) => {
+      batch.update(doc(db, Collections.GAMES, gameId, Collections.RUNBOOK, u.id), u.data as UpdateData<DocumentData>);
+    });
+    await batch.commit();
+  }
+}
+
 export async function deleteRunbookEntry(gameId: string, entryId: string): Promise<void> {
   await deleteDoc(doc(db, Collections.GAMES, gameId, Collections.RUNBOOK, entryId));
 }
@@ -1094,6 +1111,7 @@ export async function addScheduledEvent(
     checkpointId?: string;
     message?: string;
     template?: 'player-count' | null;
+    storylineIds?: string[];
   }
 ): Promise<void> {
   await addDoc(scheduledEventsCol(gameId), {
@@ -1101,6 +1119,27 @@ export async function addScheduledEvent(
     firedAt: null,
     createdAt: serverTimestamp(),
   });
+}
+
+/** Write many run-sheet rows at once (#117 cadence builder); nothing is written until commit. */
+export async function addScheduledEvents(
+  gameId: string,
+  rows: readonly {
+    type: ScheduledActionType;
+    offsetMinutes: number;
+    checkpointId?: string;
+    message?: string;
+    storylineIds?: string[];
+  }[]
+): Promise<void> {
+  const col = scheduledEventsCol(gameId);
+  for (let i = 0; i < rows.length; i += IMPORT_CHUNK) {
+    const batch = writeBatch(db);
+    rows.slice(i, i + IMPORT_CHUNK).forEach((r) => {
+      batch.set(doc(col), { ...r, firedAt: null, createdAt: serverTimestamp() });
+    });
+    await batch.commit();
+  }
 }
 
 export async function updateScheduledEvent(
