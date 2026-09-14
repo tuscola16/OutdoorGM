@@ -12,8 +12,9 @@ detail in git + the README) rather than being renumbered.
 
 > ## ⚠️ Where this stands (2026-09-08, end of the Tier 13 build)
 >
-> **Everything through Tier 13 is written except #86; none of it has run.** The Firestore rules and the web dashboard went out
-> 2026-09-13; **functions and the app build have not.**
+> **Everything through Tier 13 is written except #86; none of it has run.** The Firestore rules, the web dashboard and all Cloud
+> Functions went out 2026-09-13; **the app build has not** — read step 3 below before running a real
+> game.
 > Treat every "Built" note in this file as *written and reviewed*, never as *seen working* —
 > the deploy order and the first-run list are in
 > **[Not yet deployed, not yet verified](#not-yet-deployed-not-yet-verified)** immediately below.
@@ -184,8 +185,8 @@ Tier 11 is closed and **#57** per-GM teams is dropped.
 
 ## Not yet deployed, not yet verified
 
-**Nothing from Tier 12 or Tier 13 has run on a device.** Rules and hosting were deployed
-2026-09-13 (step 1 below); functions and the app build were not. Everything typechecks
+**Nothing from Tier 12 or Tier 13 has run on a device.** Rules, hosting and functions were
+deployed 2026-09-13 (steps 1–2 below); the app build was not. Everything typechecks
 across all three surfaces (mobile, `functions/`, `web/`) and 158 unit tests pass. That is all
 that is true.
 
@@ -216,12 +217,29 @@ deploying — this is the highest-risk untested surface in the repo.
    report; and **#109's re-decided member grants** (`checkpoints`, `locations` and `roster`
    narrowed from any member to players; `scheduledEvents` opened to crew for reading and for the
    three `done*` fields). `storage.rules` gained the #106 redemption path.
-2. **`firebase deploy --only functions`** — the Tier 12 six (roster ×2, cleanup-phase ×2, traps,
+2. ✅ **Functions deployed 2026-09-13** — all 30 in one release: 11 created, 19 updated, none failed.
+   Checked first that no game was in `play`/`lobby`/`endgame` (all six active games were in
+   `setup`) and that the release deleted nothing. **One defect on first run:** `obligationSweep`
+   (#104) failed every minute with `FAILED_PRECONDITION` — its collection-group query
+   (`status == 'open'`, `dueAt <= now`) had no composite index, so the first real deadline would
+   never have expired. The index is now in `firestore.indexes.json` and deployed; live indexes
+   were diffed first (the file matched the project exactly, so nothing was removed), and the sweep
+   has reported `status: 'ok'` since. The other scheduled functions (`runScheduledEvents`,
+   `starvationSweep`, `rationPings`, `sweepDeletedGames`) came up clean.
+
+   Originally: **`firebase deploy --only functions`** — the Tier 12 six (roster ×2, cleanup-phase ×2, traps,
    prefs, delete-sweep, undo-delete), plus Tier 13's `obligationSweep`, `submitRedemption` and
    `reviewRedemption`, plus changes to the geofence, members, rations, starvation, run-sheet,
    cleanup and prefs triggers. This also finally deploys the **#94 dead-player geofence guard**,
    written and undeployed since 2026-09-06 — and the client half of #94 *depends* on it.
-3. **A new build, rolled out to everyone.** ⚠️ **Not optional and not independent.** Winner
+3. **A new build, rolled out to everyone.** ⚠️ **Now urgent: the functions it depends on are live.**
+   Until the build is on every phone, **a game that ends by winner detection strands its players**:
+   `onMemberWrite` writes `phase: 'cleanup'` ([members.ts:170](functions/src/members.ts)), and the June
+   APK's player screen renders the play view only for `play`/`endgame` and results only for
+   `results` — so on `cleanup` it renders neither, and tracking stops. Recoverable (a GM on the web
+   dashboard can advance `cleanup → results`), but not graceful. **Until the build ships, run real
+   games with `winnerDetection` off, or end them with End Game** — the June APK's own End Game writes
+   `results`, not `cleanup`. **Not optional and not independent.** Winner
    detection advances a game to `phase: 'cleanup'`, a value no binary in the field recognizes.
    `gamePhase()` clamps unknown phases from here on, but that fix cannot reach a build that has
    already shipped: an installed APK will land on no phase branch at all. **Deploying the functions

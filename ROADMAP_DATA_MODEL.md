@@ -1201,7 +1201,7 @@ field on the doc — it is the parent path, the way every other subcollection he
 handoff's interface carries one, which is the shape a top-level collection would need; this is not
 one.
 
-`RunbookEntry` gains exactly one field:
+`RunbookEntry` gains one field (and, from phase 4, `ScheduledEvent` gains the same one — see below):
 
 ```ts
   /**
@@ -1214,6 +1214,20 @@ one.
    */
   storylineIds?: string[];
 ```
+
+### Phase 4: `ScheduledEvent.storylineIds`
+
+The cadence builder (6b) writes an announcement, a reveal and a last call per station, and those
+must fire **on the clock** — a runbook entry only fires on a crossing — so they are run-sheet rows.
+To keep them in the storyline they announce, `ScheduledEvent` gains the identical optional field:
+
+```ts
+  /** ROADMAP #117: storyline tags — organisational only; `runScheduledEvents` never reads it. */
+  storylineIds?: string[];
+```
+
+Same rules as on the entry: absent means untagged, nothing server-side reads it, and the existing
+`scheduledEvents` rules already let a GM write any field (crew may still write only `done*`).
 
 ### `collapsed` is deliberately not stored here
 

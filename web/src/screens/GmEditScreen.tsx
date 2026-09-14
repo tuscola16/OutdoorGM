@@ -13,6 +13,8 @@ import {
 import { buildEntryPayload, forCreate, formFromEntry, type EntryForm } from '@/services/runbookWrite';
 import { announcementGap, renameSite, retimeData, shiftUpdates, siblingPlan } from '@/services/cadence';
 import { DoTheSame, FitsTheCadence } from '@/components/gm-edit/DrawExtras';
+import { CadenceBuilder } from '@/components/gm-edit/CadenceBuilder';
+import { ScheduledAnnouncementsModal } from '@/screens/RunbookScreen';
 import type { DrawResult } from '@/components/gm-edit/useLaneDrag';
 import { storylineIssues, type Issue } from '@shared/common/storylineChecks';
 import { EventTable, type SortKey } from '@/components/gm-edit/EventTable';
@@ -81,6 +83,12 @@ export function GmEditScreen() {
   const [csvFile, setCsvFile] = useState<{ name: string; text: string } | null>(null);
   const [showPresets, setShowPresets] = useState(false);
   const [showSponsor, setShowSponsor] = useState(false);
+  // #61, ported from the legacy runbook: clock-fired rows (broadcasts, player count, gear
+  // drops, GM reminders). The first build of this screen left it out, so a GM who switched
+  // to `?ui=next` had no way to author a run-sheet row at all.
+  const [showScheduled, setShowScheduled] = useState(false);
+  // Phase 4 (6b): the cadence builder replaces the body while it is open.
+  const [building, setBuilding] = useState(false);
 
   // Collapse is per tab (session storage) — two GMs share the game doc, and a shared flag
   // would fold a storyline under a colleague's cursor. See `storylines.ts`.
@@ -372,6 +380,25 @@ export function GmEditScreen() {
     </>
   ) : undefined;
 
+  // Timed checkpoint reveals are authored on the checkpoint itself, so the legacy pane
+  // excluded them; the same split holds here.
+  const announcements = scheduledEvents.filter((e) => e.type !== 'reveal-checkpoint');
+  const crew = members
+    .filter((m) => m.role === 'crew')
+    .map((m) => ({ userId: m.userId, displayName: m.displayName }));
+
+  /** After a cadence is created: show it on the timeline, expanded. */
+  function cadenceCommitted(storylineId: string) {
+    setBuilding(false);
+    setView('timeline');
+    setCollapsedState((prev) => {
+      const next = new Set(prev.ids);
+      next.delete(storylineId);
+      if (prev.gameId) writeCollapsed(prev.gameId, next);
+      return { gameId: prev.gameId, ids: next };
+    });
+  }
+
   const selectedEntry = selectedId && selectedId !== '__new__'
     ? runbookEntries.find((e) => e.id === selectedId) ?? null
     : null;
@@ -457,7 +484,7 @@ export function GmEditScreen() {
         </div>
       </header>
 
-      <StorylineBar
+      {!building && <StorylineBar
         storylines={storylines}
         groups={groups}
         collapsed={collapsed}
@@ -467,8 +494,10 @@ export function GmEditScreen() {
         onCreate={createStoryline}
         onRename={renameStoryline}
         onDelete={removeStoryline}
-      />
+      />}
 
+      {!building && (
+      <>
       {/* Toolbar */}
       <div
         style={{
@@ -497,6 +526,18 @@ export function GmEditScreen() {
         </button>
         <button type="button" style={ghostBtn} onClick={() => setShowSponsor(true)} disabled={!checkpoints.length}>
           🎁 Sponsor gear
+        </button>
+        <button type="button" style={ghostBtn} onClick={() => setShowScheduled(true)}>
+          ⏰ Scheduled{announcements.length ? ` (${announcements.length})` : ''}
+        </button>
+        <button
+          type="button"
+          style={ghostBtn}
+          disabled={!checkpoints.length}
+          title="Author a repeated set — announce, reveal, open, last call — across several sites at once"
+          onClick={() => { selectEntry(null); setBuilding(true); }}
+        >
+          ✦ Cadence builder
         </button>
 
         <span style={{ width: 1, height: 20, background: 'var(--border)' }} />
@@ -544,8 +585,21 @@ export function GmEditScreen() {
         />
       </div>
 
+      </>
+      )}
+
       {/* Body */}
-      {view === 'table' ? (
+      {building ? (
+        <CadenceBuilder
+          gameId={gameId!}
+          checkpoints={checkpoints}
+          storylines={storylines}
+          entries={runbookEntries}
+          durationMinutes={durationMinutes}
+          onClose={() => setBuilding(false)}
+          onCommitted={cadenceCommitted}
+        />
+      ) : view === 'table' ? (
         <EventTable
           groups={groups}
           sortKey={sortKey}
@@ -590,17 +644,19 @@ export function GmEditScreen() {
         table rows). Without this, clicking a bar set the selection and nothing opened.
         Capped so the editor can never push the lanes off screen entirely.
       */}
-      {draft && (view === 'timeline' || selectedId === '__new__') && (
+      {!building && draft && (view === 'timeline' || selectedId === '__new__') && (
         <div style={{ flexShrink: 0, maxHeight: '55%', overflowY: 'auto' }}>
           {renderExpanded(selectedEntry)}
         </div>
       )}
 
-      <CheckStrip
-        groups={groups}
-        issuesByGroup={issuesByGroup}
-        onSelect={selectEntry}
-      />
+      {!building && (
+        <CheckStrip
+          groups={groups}
+          issuesByGroup={issuesByGroup}
+          onSelect={selectEntry}
+        />
+      )}
 
       {csvFile && (
         <RunbookImportModal
@@ -618,6 +674,15 @@ export function GmEditScreen() {
           checkpoints={checkpoints}
           existing={runbookEntries}
           onClose={() => setShowPresets(false)}
+        />
+      )}
+      {showScheduled && (
+        <ScheduledAnnouncementsModal
+          gameId={gameId!}
+          events={announcements}
+          checkpoints={checkpoints}
+          crew={crew}
+          onClose={() => setShowScheduled(false)}
         />
       )}
       {showSponsor && (

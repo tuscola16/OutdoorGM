@@ -26,7 +26,7 @@ creation flows, deliberately held back until a game has actually been authored i
 | 1 | ✅ **Built.** The screen shell, the tab group, and 7a: the table with inline edit | 0 |
 | 2 | ✅ **Built.** 5a: the timeline, read-only, sharing state with the table | 1 |
 | 3 | ✅ **Built.** Chronology checks in `common/`, surfaced in both views + 11 tests | 1, 2 |
-| 4 | The drag layer, **6a** draw-on-row, **6b** the cadence builder — **not started** | 2, 3 |
+| 4 | ✅ **Built 2026-09-13.** The drag layer, **6a** draw-on-row, **6b** the cadence builder — see "Phase 4 as built" below | 2, 3 |
 
 > ### ✅ Deployed 2026-09-13 — rules and hosting
 >
@@ -479,6 +479,51 @@ the single writer.
 ---
 
 ## Phase 4 — the drag layer, 6a and 6b
+
+> ### Phase 4 as built (2026-09-13)
+>
+> Built ahead of the "after a real game" gate on request. Verified in the browser against the seeded
+> test game (`Rpm7lna2SicTgqxpiFXe`) with real pointer events, and every write read back from
+> Firestore; each test write was put back except the cadence, kept as coverage (below).
+>
+> - **4.1 drag substrate** — `web/src/components/gm-edit/useLaneDrag.ts`: one press/travel/release
+>   state machine for move, resize-either-edge, draw and re-tag; <4 px of travel is a click; 1-min
+>   snap; Esc abandons. **Added beyond the plan: edge auto-scroll while re-tagging** — without it a
+>   lane could only be dropped on a storyline header already on screen. Storyline shift is ±5/±15 on
+>   the expanded header, one batch, range computed over all members and *disabled* when out of range.
+> - **6a** — a drawn span opens a timed event in the docked editor. "Fits the cadence" and "Do the
+>   same for the others" (`DrawExtras.tsx`) are driven by `services/cadence.ts`, which is pure and
+>   unit-tested (22 tests).
+> - **6b** — `CadenceBuilder.tsx`, a body mode (not a modal), nothing written until Create.
+>
+> **Three departures from the design, all deliberate:**
+>
+> 1. **Only the open window is a runbook entry.** The 6b preview implies all four rows per station
+>    are runbook events, but a runbook entry fires only when a player *crosses* its site. The
+>    announcement, reveal and last call must fire on the clock, so they are written as **run-sheet
+>    rows** (`scheduledEvents`). Writing them as runbook entries would reproduce the 6 Sept defect
+>    where "timed" was read as "fires at this time". To keep them in the storyline,
+>    `ScheduledEvent` gained the same optional `storylineIds` field (nothing server-side reads it).
+> 2. **Reveal rows follow the existing voucher-preset convention**: written only for a site set to
+>    "reveal later"; any other site shows the row as skipped rather than dropping it silently.
+> 3. **"By walk time" is straight-line distance at a chosen pace**, not a routing call — the plan's
+>    own recommendation (#82: nobody got further than 123 m from a checkpoint all game). The per-bar
+>    drag override in the 6b preview became a per-station time field.
+>
+> **Also closed in this phase:** the #61 Scheduled announcements pane was never ported to the new
+> screen in Phase 1 (plan 1.5 required it) — a `?ui=next` GM had no way to author a run-sheet row.
+> It is now a toolbar button.
+>
+> **Still open:**
+>
+> - **A storyline's run-sheet rows are not drawn on the timeline.** They are tagged and they fire,
+>   but the lanes still show only runbook entries, so a cadence's announcements are invisible where
+>   the GM looks. The handoff's "instant event" chip is the obvious shape for them.
+> - **The chronology checks do not read run-sheet rows** — a cadence's clock announcements and
+>   reveals are not considered by announce-only or reveal-before-open.
+> - **Test coverage kept in the test game:** the cadence storyline "Clock cadence (run-sheet
+>   broadcasts)" — three timed boons plus three clock broadcasts — fills the one trigger family
+>   the seeded matrix lacked.
 
 Held back deliberately. Move/resize/snap-to-1-min, drag-a-row-onto-a-header to re-tag, and 6a's
 draw-on-row all sit on **one interaction substrate**; build it once. Through Phases 1–3 "+ New event"
