@@ -8,6 +8,7 @@ import {
 } from '@/services/runbookWrite';
 import { entrySpan, fmtElapsed, storylineHex, tint } from '@/services/storylines';
 import { SentenceBuilder } from './SentenceBuilder';
+import { Popover } from './Popover';
 import { sectionLabel } from './styles';
 import type { Issue } from '@shared/common/storylineChecks';
 import type { Checkpoint, RunbookEntry, Storyline } from '@shared/types';
@@ -404,58 +405,49 @@ function TagPicker({
   onPick: (id: string) => void;
 }) {
   const [open, setOpen] = useState(false);
+  const ref = useRef<HTMLButtonElement>(null);
+
+  // A portalled Popover, not an absolute child. The timeline docks this editor in a
+  // `maxHeight: 55%; overflow: auto` panel, and the old absolute menu opened below that
+  // panel's clipped edge — the tag picker was there, and invisible.
   return (
-    <span style={{ position: 'relative' }}>
-      <button type="button" onClick={() => setOpen((o) => !o)} style={{ ...linkBtn, fontSize: 11.5 }}>
+    <>
+      <button
+        ref={ref}
+        type="button"
+        aria-haspopup="menu"
+        aria-expanded={open}
+        onClick={() => setOpen((o) => !o)}
+        style={{ ...linkBtn, fontSize: 11.5 }}
+      >
         + tag
       </button>
-      {open && (
-        <>
-          <span onClick={() => setOpen(false)} style={{ position: 'fixed', inset: 0, zIndex: 40 }} />
-          <span
+      <Popover anchorRef={ref} open={open} onClose={() => setOpen(false)} minWidth={190}>
+        {options.map((s) => (
+          <button
+            key={s.id}
+            type="button"
+            onClick={() => { onPick(s.id); setOpen(false); }}
             style={{
-              position: 'absolute',
-              top: '150%',
-              left: 0,
-              zIndex: 41,
-              minWidth: 190,
               display: 'flex',
-              flexDirection: 'column',
-              gap: 2,
-              padding: 6,
-              background: 'var(--surface-elevated)',
-              border: '1px solid var(--border)',
-              borderRadius: 9,
-              boxShadow: '0 6px 20px rgba(0,0,0,.5)',
+              alignItems: 'center',
+              gap: 7,
+              padding: '5px 8px',
+              borderRadius: 6,
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--text)',
+              fontSize: 12,
+              cursor: 'pointer',
+              textAlign: 'left',
             }}
           >
-            {options.map((s) => (
-              <button
-                key={s.id}
-                type="button"
-                onClick={() => { onPick(s.id); setOpen(false); }}
-                style={{
-                  display: 'flex',
-                  alignItems: 'center',
-                  gap: 7,
-                  padding: '5px 8px',
-                  borderRadius: 6,
-                  border: 'none',
-                  background: 'transparent',
-                  color: 'var(--text)',
-                  fontSize: 12,
-                  cursor: 'pointer',
-                  textAlign: 'left',
-                }}
-              >
-                <span style={{ width: 7, height: 7, borderRadius: 999, background: storylineHex(s) }} />
-                {s.name}
-              </button>
-            ))}
-          </span>
-        </>
-      )}
-    </span>
+            <span style={{ width: 7, height: 7, borderRadius: 999, background: storylineHex(s) }} />
+            {s.name}
+          </button>
+        ))}
+      </Popover>
+    </>
   );
 }
 

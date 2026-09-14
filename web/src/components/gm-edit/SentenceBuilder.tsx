@@ -1,6 +1,7 @@
 import { useRef, useState } from 'react';
 import type { CSSProperties } from 'react';
 import { KIND_META, ordinalLabel } from '@/services/checkpointKinds';
+import { Popover } from './Popover';
 import { fmtElapsed, parseElapsed } from '@/services/storylines';
 import type { EntryForm } from '@/services/runbookWrite';
 import type { CheckpointKind, RunbookRevealScope } from '@shared/types';
@@ -32,7 +33,12 @@ const dropdownStyle = (color: string): CSSProperties => ({
   whiteSpace: 'nowrap',
 });
 
-/** A phrase in the sentence that opens a menu. */
+/**
+ * A phrase in the sentence that opens a menu.
+ *
+ * The menu is a portalled `Popover`, not an absolutely positioned child: the editor docks in
+ * scrolling panels, and an absolute menu inside one is clipped to it (see `Popover.tsx`).
+ */
 function Phrase({
   label, color, children, width,
 }: {
@@ -43,51 +49,28 @@ function Phrase({
 }) {
   const [open, setOpen] = useState(false);
   const ref = useRef<HTMLSpanElement>(null);
+  const close = () => setOpen(false);
 
   return (
-    <span ref={ref} style={{ position: 'relative', display: 'inline-block' }}>
+    <>
       <span
+        ref={ref}
         role="button"
         tabIndex={0}
+        aria-haspopup="menu"
+        aria-expanded={open}
         onClick={() => setOpen((o) => !o)}
         onKeyDown={(e) => {
           if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); setOpen((o) => !o); }
         }}
-        style={dropdownStyle(color)}
+        style={{ ...dropdownStyle(color), display: 'inline-block' }}
       >
         {label}
       </span>
-      {open && (
-        <>
-          {/* Click-away. Sits under the menu, over everything else. */}
-          <span
-            onClick={() => setOpen(false)}
-            style={{ position: 'fixed', inset: 0, zIndex: 40, cursor: 'default' }}
-          />
-          <span
-            style={{
-              position: 'absolute',
-              top: '130%',
-              left: 0,
-              zIndex: 41,
-              minWidth: width ?? 210,
-              display: 'flex',
-              flexDirection: 'column',
-              gap: 2,
-              padding: 6,
-              background: 'var(--surface-elevated)',
-              border: '1px solid var(--border)',
-              borderRadius: 9,
-              boxShadow: '0 6px 20px rgba(0,0,0,.5)',
-              fontSize: 12.5,
-              fontWeight: 400,
-            }}
-          >
-            {children(() => setOpen(false))}
-          </span>
-        </>
-      )}
-    </span>
+      <Popover anchorRef={ref} open={open} onClose={close} minWidth={width ?? 210}>
+        {children(close)}
+      </Popover>
+    </>
   );
 }
 
