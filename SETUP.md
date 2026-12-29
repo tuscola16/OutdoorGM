@@ -135,7 +135,7 @@ users/{userId}
   email, displayName, fcmToken, createdAt
 
 games/{gameId}
-  name, playerCode, gmCode, creatorId, status, createdAt
+  name, playerCode, creatorId, status, createdAt   (gmCode/crewCode: gameSecrets/{gameId})
 
 games/{gameId}/checkpoints/{checkpointId}
   name, latitude, longitude, radius (meters)

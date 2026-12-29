@@ -190,11 +190,21 @@ deployed 2026-09-13 (steps 1–2 below); the app build was not. Everything typec
 across all three surfaces (mobile, `functions/`, `web/`) and 158 unit tests pass. That is all
 that is true.
 
-⚠️ **The Firestore rules have NOT been through the emulator.** They are brace-balanced and each
-block was written against the existing patterns, but the `firebase` CLI was not available in the
-session that wrote Tier 13, and that tier added five collections and a **third role** whose whole
-point is to be denied things. Run `firebase emulators:start` and exercise a crew login before
-deploying — this is the highest-risk untested surface in the repo.
+✅ **The Firestore rules went through the emulator 2026-12-28** (`npm run test:rules` from `web/`;
+Storage rules still untested). Six holes found and fixed in the repo — **none of it deployed yet**,
+so the live rules still have them:
+
+- any member could read the GM and crew join codes (now in GM-only `gameSecrets/{gameId}`);
+- crew could mark themselves out and wait their way onto the spectator map;
+- a dead player could un-kill themselves;
+- listing `markers` returned other players' targeted ones;
+- signed-in non-members could read global broadcasts and markers;
+- a player could change a pending ration's card number, past the unique-card check.
+
+**Deploy order:** `firestore:rules` → `functions` → `hosting` →
+`functions/scripts/migrateJoinCodes.js` (`--dry` first). The first hole stays open on existing games
+until that script runs. After it, a GM on an app build older than this change sees `…` for the GM
+code and must read it from the web dashboard.
 
 **Three things must happen together, in this order.**
 

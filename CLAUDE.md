@@ -116,9 +116,14 @@ users/{userId}
   email, displayName, fcmToken, createdAt
 
 games/{gameId}
-  name, playerCode, gmCode, creatorId, status ('active'|'ended'),
+  name, playerCode, creatorId, status ('active'|'ended'),
   phase ('setup'|'lobby'|'play'|'results'), rules?, boundary? ({minLat,maxLat,minLng,maxLng}),
   startedAt?, endedAt?, createdAt
+
+gameSecrets/{gameId}
+  // The join codes players must not see: every member reads the game doc, so never put these
+  // there. GM-readable, server-written; hard-delete games via `hardDeleteGame` so it goes too.
+  gmCode, crewCode
 
 games/{gameId}/checkpoints/{checkpointId}
   // #60: identity + visibility only — all behavior lives in `runbook` (below).
@@ -211,8 +216,8 @@ games, so a finished game can't be joined.
 - **Player Code** & **GM Code**: 6-character codes (no 0/O/1/I/L to avoid confusion),
   generated **server-side with a CSPRNG** by the `createGame` Cloud Function and checked
   for uniqueness against active games.
-- **Codes are secret**: game docs (which hold the codes) are readable only by members —
-  see `firestore.rules`. Clients can no longer query games by code.
+- **Codes are secret**: the player code is on the game doc, readable only by members; the GM
+  and crew codes are in `gameSecrets/{gameId}`, readable only by GMs. Clients can't query by code.
 - **Create flow**: `createGame(name, displayName, fcmToken?)` in `services/gameService.ts`
   calls the `createGame` callable, which writes the game doc + the creator's GM member doc
   atomically (the GM role is never self-assigned by a client).
@@ -301,6 +306,15 @@ npm start
 ```
 
 Emulator config auto-connects auth and Firestore to localhost:9099 and localhost:8080 respectively.
+
+### Testing the Firestore rules
+
+After any change to `firestore.rules`, run this from `web/` (needs Java; boots the emulator itself):
+```bash
+npm run test:rules
+```
+`firebase.emulator.json` names no rules file, so the emulators above allow **everything** and
+tell you nothing about the rules.
 
 ### Custom Dev Client Required
 

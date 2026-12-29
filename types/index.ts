@@ -139,17 +139,26 @@ export interface UserProfile {
   createdAt: FsTimestamp;
 }
 
+/**
+ * `gameSecrets/{gameId}` — the join codes players must not see. GM-readable, server-written.
+ * They are not on the game doc because every member reads that.
+ */
+export interface GameSecrets {
+  gmCode?: string;
+  /**
+   * ROADMAP #109: the third join code — never-playing crew who hold the run sheet.
+   * Generated for every game whether or not the GM hands it out.
+   */
+  crewCode?: string;
+}
+
 export interface Game {
   id: string;
   name: string;
   playerCode: string;
-  gmCode: string;
-  /**
-   * ROADMAP #109: the third join code — never-playing crew who hold the run sheet.
-   * Generated for every game whether or not the GM hands it out, so adding crew
-   * mid-setup needs no migration. Secret like the other two: the game doc is
-   * readable only by members.
-   */
+  /** Legacy location, on games not yet through `migrateJoinCodes.js`. See {@link GameSecrets}. */
+  gmCode?: string;
+  /** Legacy location, as above. */
   crewCode?: string;
   creatorId: string;
   status: GameStatus;

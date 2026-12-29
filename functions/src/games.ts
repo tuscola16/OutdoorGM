@@ -1,6 +1,7 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
 import { isPlayerRole } from './roles';
+import { GAME_SECRETS, hardDeleteGame } from './gameSecrets';
 import { randomInt } from 'crypto';
 
 // Code alphabet excludes 0/O/1/I/L to avoid confusion when read aloud.
@@ -103,15 +104,17 @@ async function generateUniqueCodes(
     if (new Set([playerCode, gmCode, crewCode]).size !== 3) continue;
 
     const codes = [playerCode, gmCode, crewCode];
-    const [playerHit, gmHit, crewHit] = await Promise.all([
-      db.collection('games').where('status', '==', 'active')
-        .where('playerCode', 'in', codes).limit(1).get(),
-      db.collection('games').where('status', '==', 'active')
-        .where('gmCode', 'in', codes).limit(1).get(),
-      db.collection('games').where('status', '==', 'active')
-        .where('crewCode', 'in', codes).limit(1).get(),
+    const active = db.collection('games').where('status', '==', 'active');
+    const secrets = db.collection(GAME_SECRETS);
+    const hits = await Promise.all([
+      active.where('playerCode', 'in', codes).limit(1).get(),
+      secrets.where('gmCode', 'in', codes).limit(1).get(),
+      secrets.where('crewCode', 'in', codes).limit(1).get(),
+      // Games not yet through scripts/migrateJoinCodes.js still carry these on the game doc.
+      active.where('gmCode', 'in', codes).limit(1).get(),
+      active.where('crewCode', 'in', codes).limit(1).get(),
     ]);
-    if (playerHit.empty && gmHit.empty && crewHit.empty) {
+    if (hits.every((h) => h.empty)) {
       return { playerCode, gmCode, crewCode };
     }
   }
@@ -155,9 +158,7 @@ export const createGame = functions.https.onCall(async (data, context) => {
 
   const game: Record<string, unknown> = {
     name,
-    playerCode,
-    gmCode,
-    crewCode, // #109: the third code — never-playing crew. Generated always, handed out rarely.
+    playerCode, // gmCode + crewCode are secret from players — see gameSecrets.ts
     creatorId: uid,
     status: 'active',
     phase: 'setup',
@@ -215,6 +216,7 @@ export const createGame = functions.https.onCall(async (data, context) => {
   }
 
   batch.set(gameRef, game);
+  batch.set(db.collection(GAME_SECRETS).doc(gameRef.id), { gmCode, crewCode });
   batch.set(memberRef, member);
   await batch.commit();
 
@@ -275,9 +277,7 @@ export const cloneGame = functions.https.onCall(async (data, context) => {
   // New game doc: copy setup only; reset all runtime/participant state.
   const game: Record<string, unknown> = {
     name,
-    playerCode,
-    gmCode,
-    crewCode,
+    playerCode, // gmCode + crewCode are secret from players — see gameSecrets.ts
     creatorId: uid,
     status: 'active',
     phase: 'setup',
@@ -300,6 +300,7 @@ export const cloneGame = functions.https.onCall(async (data, context) => {
 
   const batch = db.batch();
   batch.set(newRef, game);
+  batch.set(db.collection(GAME_SECRETS).doc(newRef.id), { gmCode, crewCode });
   batch.set(newRef.collection('members').doc(uid), member);
 
   // Checkpoints → new ids, dropping reveal-runtime fields. Build old→new id map for the runbook.
@@ -371,6 +372,38 @@ export const cloneGame = functions.https.onCall(async (data, context) => {
   return { gameId: newRef.id };
 });
 
+interface JoinMatch {
+  role: 'player' | 'gm' | 'crew';
+  gameId: string;
+  gameData: admin.firestore.DocumentData;
+}
+
+/** Which active game a join code opens, and as what. Null when it opens nothing. */
+async function resolveJoinCode(
+  db: admin.firestore.Firestore,
+  code: string
+): Promise<JoinMatch | null> {
+  const onGameDoc = async (field: string, role: JoinMatch['role']): Promise<JoinMatch | null> => {
+    const snap = await db.collection('games')
+      .where(field, '==', code).where('status', '==', 'active').limit(1).get();
+    return snap.empty ? null : { role, gameId: snap.docs[0].id, gameData: snap.docs[0].data() };
+  };
+  const inSecrets = async (field: string, role: JoinMatch['role']): Promise<JoinMatch | null> => {
+    const snap = await db.collection(GAME_SECRETS).where(field, '==', code).limit(1).get();
+    if (snap.empty) return null;
+    const game = await db.collection('games').doc(snap.docs[0].id).get();
+    const gameData = game.data();
+    return gameData?.status === 'active' ? { role, gameId: game.id, gameData } : null;
+  };
+
+  return (await onGameDoc('playerCode', 'player'))
+    ?? (await inSecrets('gmCode', 'gm'))
+    ?? (await inSecrets('crewCode', 'crew'))
+    // Games not yet through scripts/migrateJoinCodes.js still carry these on the game doc.
+    ?? (await onGameDoc('gmCode', 'gm'))
+    ?? (await onGameDoc('crewCode', 'crew'));
+}
+
 /**
  * Join a game by code. The code is resolved server-side (clients can no longer
  * read game docs to discover codes), the role is derived from which code matched,
@@ -395,37 +428,11 @@ export const joinGameByCode = functions.https.onCall(async (data, context) => {
   await enforceJoinRateLimit(db, uid);
 
   // Resolve the code to a game + role. #109 adds `crew` as a third code.
-  let role: 'player' | 'gm' | 'crew' | null = null;
-  let gameId: string | null = null;
-  let gameData: admin.firestore.DocumentData | null = null;
-
-  const playerSnap = await db.collection('games')
-    .where('playerCode', '==', code).where('status', '==', 'active').limit(1).get();
-  if (!playerSnap.empty) {
-    role = 'player';
-    gameId = playerSnap.docs[0].id;
-    gameData = playerSnap.docs[0].data();
-  } else {
-    const gmSnap = await db.collection('games')
-      .where('gmCode', '==', code).where('status', '==', 'active').limit(1).get();
-    if (!gmSnap.empty) {
-      role = 'gm';
-      gameId = gmSnap.docs[0].id;
-      gameData = gmSnap.docs[0].data();
-    } else {
-      const crewSnap = await db.collection('games')
-        .where('crewCode', '==', code).where('status', '==', 'active').limit(1).get();
-      if (!crewSnap.empty) {
-        role = 'crew';
-        gameId = crewSnap.docs[0].id;
-        gameData = crewSnap.docs[0].data();
-      }
-    }
-  }
-
-  if (!role || !gameId || !gameData) {
+  const match = await resolveJoinCode(db, code);
+  if (!match) {
     throw new functions.https.HttpsError('not-found', 'No active game found with that code.');
   }
+  const { role, gameId, gameData } = match;
 
   const memberRef = db.collection('games').doc(gameId).collection('members').doc(uid);
   const existing = await memberRef.get();
@@ -521,7 +528,7 @@ export const deleteGame = functions.https.onCall(async (data, context) => {
   }
 
   if (neverStarted) {
-    await db.recursiveDelete(gameRef);
+    await hardDeleteGame(db, gameRef);
     return { deleted: true, soft: false };
   }
 
@@ -610,7 +617,7 @@ export const sweepDeletedGames = functions.pubsub
           await Promise.allSettled([
             admin.storage().bucket().deleteFiles({ prefix: `games/${gameDoc.id}/`, force: true }),
           ]);
-          await db.recursiveDelete(gameDoc.ref);
+          await hardDeleteGame(db, gameDoc.ref);
           functions.logger.info(`[audit] game ${gameDoc.id} hard-deleted — undo window expired`);
         } catch (e) {
           // One bad game must not stall the others; the next sweep retries it in a minute.

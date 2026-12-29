@@ -1,5 +1,6 @@
 import * as functions from 'firebase-functions';
 import * as admin from 'firebase-admin';
+import { hardDeleteGame } from './gameSecrets';
 import { isPlayerRole } from './roles';
 import { writeGameSummary } from './summary';
 
@@ -50,7 +51,7 @@ export const cleanupRationPhotosOnGameEnd = functions.firestore
       functions.logger.info(`[cleanupOnGameEnd] practice game ${gameId} ended — deleting it entirely`);
       await Promise.allSettled([
         admin.storage().bucket().deleteFiles({ prefix: `games/${gameId}/`, force: true }),
-        db.recursiveDelete(gameRef),
+        hardDeleteGame(db, gameRef),
       ]);
       return;
     }

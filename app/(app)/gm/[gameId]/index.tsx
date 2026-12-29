@@ -30,7 +30,7 @@ import { isInertEntry } from '@/common/runbook';
 import { useElapsed, useRemaining, formatDuration } from '@/hooks/useElapsed';
 import { useNow } from '@/hooks/useNow';
 import { STALE_MS, unaccountedPlayers, unaccountedReasonText } from '@/services/locationStatus';
-import type { Checkpoint, GameMember, Broadcast, Game } from '@/types';
+import type { Checkpoint, GameMember, Broadcast, Game, GameSecrets } from '@/types';
 
 type Tab = 'map' | 'alerts';
 
@@ -49,6 +49,8 @@ export default function GMGameScreen() {
   const router = useRouter();
   const [tab, setTab] = useState<Tab>('map');
   const [showCodes, setShowCodes] = useState(false);
+  const [secrets, setSecrets] = useState<GameSecrets | null>(null);
+  const gmCode = secrets?.gmCode ?? game?.gmCode;
   const [showRules, setShowRules] = useState(false);
   const [rulesText, setRulesText] = useState('');
   const [showBroadcast, setShowBroadcast] = useState(false);
@@ -133,6 +135,15 @@ export default function GMGameScreen() {
   useEffect(() => {
     return onForegroundMessage(() => {});
   }, []);
+
+  // The GM code lives apart from the game doc, which every player can read.
+  useEffect(() => {
+    if (!gameId) return;
+    return onSnapshot(doc(db, Collections.GAME_SECRETS, gameId),
+        (snap) => setSecrets((snap.data() as GameSecrets | undefined) ?? null),
+        (err: Error) => console.error('[GMGame] join codes listener error', err)
+      );
+  }, [gameId]);
 
   // #41: track the live end-game rally point so the GM map shows it (survives reload).
   useEffect(() => {
@@ -922,8 +933,8 @@ export default function GMGameScreen() {
             <View style={[styles.codeBlock, styles.gmCodeBlock]}>
               <Text style={styles.codeLabel}>GM CODE</Text>
               <View style={styles.codeRow}>
-                <Text style={styles.codeValue}>{game?.gmCode ?? '…'}</Text>
-                <TouchableOpacity onPress={() => handleCopyCode(game?.gmCode ?? '', 'gm')} style={styles.copyBtn}>
+                <Text style={styles.codeValue}>{gmCode ?? '…'}</Text>
+                <TouchableOpacity onPress={() => handleCopyCode(gmCode ?? '', 'gm')} style={styles.copyBtn}>
                   <Ionicons name={copiedCode === 'gm' ? 'checkmark' : 'copy-outline'} size={20}
                     color={copiedCode === 'gm' ? Colors.success : Colors.textSecondary} />
                 </TouchableOpacity>

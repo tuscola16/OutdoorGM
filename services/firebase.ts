@@ -57,6 +57,8 @@ if (__DEV__ && process.env.EXPO_PUBLIC_USE_EMULATOR === 'true') {
 export const Collections = {
   USERS: 'users',
   GAMES: 'games',
+  /** GM and crew join codes, keyed by game id. GM-readable, server-written. */
+  GAME_SECRETS: 'gameSecrets',
   CHECKPOINTS: 'checkpoints',
   RUNBOOK: 'runbook',
   /** #117: GM authoring metadata — named tag sets over the runbook. Web GM edit views

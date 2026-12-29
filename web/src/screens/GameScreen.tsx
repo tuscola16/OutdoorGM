@@ -47,6 +47,7 @@ import type {
   Arrival, Checkpoint, RunbookEntry, GameMember, MapBoundary, PlayerLocation, RationSubmission,
   CheckpointVisibility, RevealTrigger, RevealAudience, CheckpointReveal, FsTimestamp, Broadcast, EntryTrip, Game,
   GameItem, Obligation,
+  GameSecrets,
 } from '@shared/types';
 
 const PHASE_LABEL: Record<string, string> = {
@@ -70,6 +71,7 @@ export function GameScreen() {
   const { user } = useAuth();
   const [busy, setBusy] = useState(false);
   const [showCodes, setShowCodes] = useState(false);
+  const [secrets, setSecrets] = useState<GameSecrets | null>(null);
   const [showPlayers, setShowPlayers] = useState(false);
   const [showBroadcast, setShowBroadcast] = useState(false);
   const [showGmMessages, setShowGmMessages] = useState(false); // co-GM messaging (#40)
@@ -92,6 +94,16 @@ export function GameScreen() {
     if (gameId) loadGame(gameId, 'gm');
     return () => clearGame();
     // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [gameId]);
+
+  // The GM and crew codes live apart from the game doc, which every player can read.
+  useEffect(() => {
+    if (!gameId) return;
+    return onSnapshot(
+      doc(db, Collections.GAME_SECRETS, gameId),
+      (snap) => setSecrets((snap.data() as GameSecrets | undefined) ?? null),
+      (err) => console.error('[GameScreen] join codes listener error', err)
+    );
   }, [gameId]);
 
   // #41: track the live end-game rally point so the map shows it (survives reload).
@@ -435,8 +447,8 @@ export function GameScreen() {
       {showCodes && (
         <CodesModal
           playerCode={game?.playerCode ?? ''}
-          gmCode={game?.gmCode ?? ''}
-          crewCode={game?.crewCode}
+          gmCode={secrets?.gmCode ?? game?.gmCode ?? ''}
+          crewCode={secrets?.crewCode ?? game?.crewCode}
           onClose={() => setShowCodes(false)}
         />
       )}

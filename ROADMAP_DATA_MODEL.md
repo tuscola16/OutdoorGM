@@ -1023,6 +1023,7 @@ sheet and their own member row; **not** `runbook`, `checkpoints`, `locations`, `
 detection) and not a GM (no elimination, no `fireRunbookEntry`, no map).
 
 `joinGameByCode` gains a third code, `crewCode`, generated alongside the other two in `createGame`.
+`gmCode` and `crewCode` live in the GM-only `gameSecrets/{gameId}`, not on the member-readable game doc.
 Every `role === 'gm'` predicate in `firestore.rules` and in `functions/` must be audited rather than
 pattern-matched — several read as "not a player" today and would silently admit crew.
 
