@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import {
-  View, Text, StyleSheet, TouchableOpacity, Alert, Modal, ScrollView
+  View, Text, StyleSheet, TouchableOpacity, Alert, Modal, ScrollView, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter } from 'expo-router';
@@ -247,7 +247,7 @@ export default function ProfileScreen() {
         animationType="slide"
         onRequestClose={() => !deleting && setShowDeleteModal(false)}
       >
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Delete Account</Text>
             <Text style={styles.modalSub}>
@@ -282,7 +282,7 @@ export default function ProfileScreen() {
               />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

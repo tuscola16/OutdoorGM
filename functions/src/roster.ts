@@ -259,7 +259,10 @@ export const onGamePhaseProjectRoster = functions.firestore
     if (beforePhase === afterPhase) return;
     // Only the transitions that cross the living/everyone boundary matter; the rest of the
     // phase steps (setup → lobby → play) leave the projection identical.
-    if (FULL_ROSTER_PHASES.has(beforePhase) === FULL_ROSTER_PHASES.has(afterPhase)) return;
+    // Except the close itself (cleanup → results): that is the write that stamps `endedAt`,
+    // and a survivor's time is measured to it, so without this the winner has no time.
+    const crossesBoundary = FULL_ROSTER_PHASES.has(beforePhase) !== FULL_ROSTER_PHASES.has(afterPhase);
+    if (!crossesBoundary && afterPhase !== 'results') return;
     const gameRef = admin.firestore().collection('games').doc(context.params.gameId);
     try {
       await projectRoster(gameRef);

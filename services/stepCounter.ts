@@ -43,11 +43,13 @@ let permitted = false;
  * permission is granted — stacking an optional prompt in front of the critical one is
  * how a player ends up declining both.
  */
-export async function startStepCounting(): Promise<void> {
+export async function startStepCounting(prompt = true): Promise<void> {
   try {
     if (permitted) return; // already prepared
 
-    const { granted } = await Pedometer.requestPermissionsAsync();
+    // Check before asking — see the loop described in startLocationTracking().
+    let { granted } = await Pedometer.getPermissionsAsync();
+    if (!granted && prompt) ({ granted } = await Pedometer.requestPermissionsAsync());
     if (!granted) {
       permitted = false;
       return;

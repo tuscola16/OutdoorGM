@@ -1,6 +1,6 @@
 import { useState, useCallback } from 'react';
 import {
-  View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator
+  View, Text, StyleSheet, FlatList, TouchableOpacity, Alert, Modal, TextInput, ActivityIndicator, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
 import { useRouter, useFocusEffect } from 'expo-router';
@@ -197,7 +197,7 @@ export default function GamesScreen() {
     return (
       <TouchableOpacity style={styles.gameCard} onPress={() => openGame(item)} activeOpacity={0.8}>
         <View style={[styles.roleTag, isGM ? styles.gmTag : styles.playerTag]}>
-          <Text style={styles.roleText}>{isGM ? 'GM' : 'PLAYER'}</Text>
+          <Text style={styles.roleText}>{isGM ? 'GM' : item.role === 'crew' ? 'CREW' : 'PLAYER'}</Text>
         </View>
         <View style={styles.gameInfo}>
           <Text style={styles.gameName}>{item.game.name}</Text>
@@ -331,7 +331,7 @@ export default function GamesScreen() {
         animationType="fade"
         onRequestClose={() => { if (!cloneBusy) setCloneTarget(null); }}
       >
-        <View style={styles.modalBackdrop}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalBackdrop}>
           <View style={styles.modalCard}>
             <Text style={styles.modalTitle}>Clone Game</Text>
             <Text style={styles.modalHint}>
@@ -357,7 +357,7 @@ export default function GamesScreen() {
               )}
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
     </SafeAreaView>
   );

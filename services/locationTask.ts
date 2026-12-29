@@ -338,7 +338,7 @@ TaskManager.defineTask(LOCATION_TASK_NAME, async ({ data, error }) => {
   // the step instrument would silently no-op in exactly the pocketed/locked case it exists
   // to measure. Idempotent (early-returns once subscribed), so the cost after the first
   // fix is nil, and it never prompts: permission was already granted in the foreground.
-  await startStepCounting().catch(() => {});
+  await startStepCounting(false).catch(() => {}); // headless: nothing to prompt on
 
   try {
     // #82: writes the fused fix immediately, then follows up with a satellite fix when
@@ -547,6 +547,8 @@ export interface TrackingOptions {
    * which settled the question: the battery cost is the cheaper side of the trade.
    */
   wakeLock?: boolean;
+  /** May show permission prompts (default). False when re-asserting on a foreground return. */
+  prompt?: boolean;
 }
 
 /** Reject if `p` hasn't settled within `ms` — so a wedged native call (e.g. a
@@ -574,13 +576,21 @@ export async function startLocationTracking(
   // lobby primer) can leave requestForegroundPermissionsAsync pending forever, which
   // would wedge tracking on "Starting tracking…". On timeout, fall back to the
   // current status instead of hanging.
+  //
+  // Check before asking, and never ask on a foreground return (`prompt: false`). On Android a
+  // request opens a permission activity even when already granted; closing it fires AppState
+  // 'active', which re-asserts tracking, which asked again — a loop of ~3 launches a second.
+  const prompt = options.prompt ?? true;
   let fgStatus: string;
   try {
-    fgStatus = (await withTimeout(
-      Location.requestForegroundPermissionsAsync(),
-      12000,
-      'requestForegroundPermissions'
-    )).status;
+    const current = await Location.getForegroundPermissionsAsync();
+    fgStatus = current.granted || !prompt
+      ? current.status
+      : (await withTimeout(
+          Location.requestForegroundPermissionsAsync(),
+          12000,
+          'requestForegroundPermissions'
+        )).status;
   } catch {
     fgStatus = (await Location.getForegroundPermissionsAsync().catch(() => ({ status: 'undetermined' }))).status;
   }
@@ -599,7 +609,7 @@ export async function startLocationTracking(
   // it prompts for ACTIVITY_RECOGNITION on Android 10+, and stacking an optional prompt in
   // front of the critical one is how a player ends up declining both. Tracking must never
   // wait on it, and a decline must never be an error.
-  startStepCounting().catch(() => {});
+  startStepCounting(prompt).catch(() => {});
 
   // #82: hold the CPU awake for the duration of tracking when the game opts in. Must come
   // before the location request below so the very first fixes are already covered.
@@ -669,7 +679,7 @@ export async function startLocationTracking(
     // and the old code's 8s timeout was wrongly flipping a fully-permissioned player to the
     // foreground-only watcher ("you'll vanish when locked" despite "Allow all the time").
     let bg = await Location.getBackgroundPermissionsAsync();
-    if (!bg.granted && bg.canAskAgain) {
+    if (prompt && !bg.granted && bg.canAskAgain) {
       // Not granted yet but we may ask — time-box the prompt (on Android it can wedge behind
       // the settings redirect and would otherwise block the foreground fallback).
       try {

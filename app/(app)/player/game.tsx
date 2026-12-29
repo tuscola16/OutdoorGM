@@ -621,7 +621,8 @@ export default function PlayerGameScreen() {
       if (state !== 'active' || !shouldTrackRef.current) return;
       startLocationTracking(gameId, trackParamsRef.current.trackName, {
         batterySaver: trackParamsRef.current.batterySaver,
-      wakeLock: trackParamsRef.current.wakeLock,
+        wakeLock: trackParamsRef.current.wakeLock,
+        prompt: false,
       })
         .then(() => setTracking(true))
         .catch(() => {});
@@ -655,7 +656,7 @@ export default function PlayerGameScreen() {
   function handleMarkOut() {
     Alert.alert(
       'Mark yourself out?',
-      'Honor system (Rule 16): if you were struck, remove yourself. You will stop sharing your location and your time will be locked in. You cannot rejoin this round.',
+      'Honor system (Rule 16): if you were struck, remove yourself. Your time will be locked in and you cannot rejoin this round. Your location stays on until the game wraps up, so your Game Master can find you.',
       [
         { text: 'Cancel', style: 'cancel' },
         {
@@ -812,31 +813,33 @@ export default function PlayerGameScreen() {
               {drops.length === 0 ? (
                 <Text style={styles.locatingText}>No drops to recover.</Text>
               ) : (
-                drops.map((m) => {
-                  const isCleared = !!m.clearedAt;
-                  return (
-                    <TouchableOpacity
-                      key={m.checkpointId}
-                      style={[styles.dropRow, isCleared && styles.dropRowDone]}
-                      onPress={() => toggleDropCleared(m)}
-                      activeOpacity={0.7}
-                    >
-                      <Ionicons
-                        name={isCleared ? 'checkbox' : 'square-outline'}
-                        size={22}
-                        color={isCleared ? Colors.success : Colors.textSecondary}
-                      />
-                      <View style={{ flex: 1 }}>
-                        <Text style={[styles.dropName, isCleared && styles.dropNameDone]}>{m.name}</Text>
-                        {isCleared && (
-                          <Text style={styles.dropBy}>
-                            Collected by {m.clearedByName ?? 'someone'}
-                          </Text>
-                        )}
-                      </View>
-                    </TouchableOpacity>
-                  );
-                })
+                <View style={styles.statsGroup}>
+                  {drops.map((m) => {
+                    const isCleared = !!m.clearedAt;
+                    return (
+                      <TouchableOpacity
+                        key={m.checkpointId}
+                        style={[styles.dropRow, isCleared && styles.dropRowDone]}
+                        onPress={() => toggleDropCleared(m)}
+                        activeOpacity={0.7}
+                      >
+                        <Ionicons
+                          name={isCleared ? 'checkbox' : 'square-outline'}
+                          size={22}
+                          color={isCleared ? Colors.success : Colors.textSecondary}
+                        />
+                        <View style={{ flex: 1 }}>
+                          <Text style={[styles.dropName, isCleared && styles.dropNameDone]}>{m.name}</Text>
+                          {isCleared && (
+                            <Text style={styles.dropBy}>
+                              Collected by {m.clearedByName ?? 'someone'}
+                            </Text>
+                          )}
+                        </View>
+                      </TouchableOpacity>
+                    );
+                  })}
+                </View>
               )}
             </ScrollView>
           )}
@@ -894,7 +897,7 @@ export default function PlayerGameScreen() {
                 {!spectatorOffered
                   ? 'Your Game Master has not opened the arena map to players who are out.'
                   : countdownMs != null && countdownMs > 0
-                    ? `The arena map opens in ${formatDuration(countdownMs)}.`
+                    ? `The arena map opens in ${formatDuration(Math.ceil(countdownMs / 1000))}.`
                     : 'Opening the arena map…'}
               </Text>
               {spectatorOffered && countdownMs != null && countdownMs > 0 && (
@@ -1101,9 +1104,11 @@ export default function PlayerGameScreen() {
                 because a deadline outranks the routine loop — and a `rations` obligation
                 is *about* the panel below it.
               */}
-              {!out && myObligations.map((o) => (
-                <ObligationCard key={o.id} obligation={o} />
-              ))}
+              {!out && myObligations.length > 0 && (
+                <View style={styles.statsGroup}>
+                  {myObligations.map((o) => <ObligationCard key={o.id} obligation={o} />)}
+                </View>
+              )}
 
               {/* #41: the ration loop turns off in the end-game showdown. */}
               {phase === 'play' && config.rationsEnabled && !out && user && (
@@ -1187,28 +1192,30 @@ export default function PlayerGameScreen() {
                 </>
               )}
 
-              {/* #111: the rules, at any point in the game rather than once in the
-                  tutorial. Rule 26 promised players an update every 30 minutes and the
-                  briefing was given twice — both are compensating for a rulebook nobody
-                  could re-open. */}
-              <TouchableOpacity
-                style={styles.rulesButton}
-                onPress={() => setShowRulebook(true)}
-                activeOpacity={0.7}
-              >
-                <Ionicons name="book-outline" size={18} color={Colors.textSecondary} />
-                <Text style={styles.rulesButtonText}>Rules</Text>
-                <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
-              </TouchableOpacity>
+              <View style={styles.statsGroup}>
+                {/* #111: the rules, at any point in the game rather than once in the
+                    tutorial. Rule 26 promised players an update every 30 minutes and the
+                    briefing was given twice — both are compensating for a rulebook nobody
+                    could re-open. */}
+                <TouchableOpacity
+                  style={styles.rulesButton}
+                  onPress={() => setShowRulebook(true)}
+                  activeOpacity={0.7}
+                >
+                  <Ionicons name="book-outline" size={18} color={Colors.textSecondary} />
+                  <Text style={styles.rulesButtonText}>Rules</Text>
+                  <Ionicons name="chevron-forward" size={16} color={Colors.textSecondary} />
+                </TouchableOpacity>
 
-              {/* #97: a trap kit is a physical card found in the field. Arming lives on
-                  the Stats tab rather than over the map, because it is a deliberate act
-                  performed standing still, not something to fumble mid-walk. */}
-              {gameId && <TrapKitPanel gameId={gameId} roster={roster} selfId={user?.uid} />}
-              {/* #106: spend a voucher or medkit — the loop rules 37–38 ran over WhatsApp. */}
-              {gameId && user && (
-                <RedemptionPanel gameId={gameId} playerId={user.uid} obligations={myObligations} />
-              )}
+                {/* #97: a trap kit is a physical card found in the field. Arming lives on
+                    the Stats tab rather than over the map, because it is a deliberate act
+                    performed standing still, not something to fumble mid-walk. */}
+                {gameId && <TrapKitPanel gameId={gameId} roster={roster} selfId={user?.uid} />}
+                {/* #106: spend a voucher or medkit — the loop rules 37–38 ran over WhatsApp. */}
+                {gameId && user && (
+                  <RedemptionPanel gameId={gameId} playerId={user.uid} obligations={myObligations} />
+                )}
+              </View>
 
               {/* #88: who's left. Names only — the projection carries nothing else, and a
                   dead player leaves the list rather than being shown as dead, so it never
@@ -1382,7 +1389,7 @@ const styles = StyleSheet.create({
 
   // Play timer
   timerCard: {
-    marginHorizontal: 16, marginTop: 4, alignItems: 'center',
+    marginHorizontal: 16, marginTop: 4, marginBottom: 12, alignItems: 'center',
     backgroundColor: Colors.surface, borderRadius: 12, paddingVertical: 12,
     borderWidth: 1, borderColor: Colors.border,
   },
@@ -1404,6 +1411,8 @@ const styles = StyleSheet.create({
   playContent: { flex: 1 },
   statsBody: { flex: 1 },
   statsContent: { paddingBottom: 12 },
+  // Side margins + spacing for the cards that don't carry their own.
+  statsGroup: { marginHorizontal: 16, marginBottom: 12, gap: 12 },
   feedHeading: { fontSize: 11, color: Colors.textSecondary, fontWeight: '700', letterSpacing: 1.5, marginHorizontal: 16, marginBottom: 6 },
 
   mapFull: { flex: 1, marginHorizontal: 16, marginBottom: 8, borderRadius: 16, overflow: 'hidden', borderWidth: 1, borderColor: Colors.border },

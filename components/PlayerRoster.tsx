@@ -34,6 +34,11 @@ export function PlayerRoster({
 }) {
   const rows = [...roster].sort((a, b) => {
     if (standings) {
+      // The winner leads regardless: they have no time until the GM closes the game.
+      if (winnerId && a.userId !== b.userId) {
+        if (a.userId === winnerId) return -1;
+        if (b.userId === winnerId) return 1;
+      }
       // Longest run first. A missing `playedMs` (the game never started, or a legacy row)
       // sorts last rather than to the top, which a plain numeric compare would do.
       const am = a.playedMs ?? -1;
@@ -75,7 +80,7 @@ export function PlayerRoster({
             )}
             {standings && (
               <Text style={styles.time}>
-                {r.playedMs != null ? formatDuration(r.playedMs) : '—'}
+                {r.playedMs != null ? formatDuration(Math.floor(r.playedMs / 1000)) : '—'}
               </Text>
             )}
           </View>

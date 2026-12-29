@@ -19,12 +19,12 @@ export default function RootLayout() {
     if (Platform.OS === 'android') {
       // MAX importance → heads-up banner + sound even when the app is backgrounded
       // or the phone is locked, so a GM/event alert can't be silently missed (#17).
+      // No `sound` key: omitted means the system default; 'default' is looked up as a file.
       Notifications.setNotificationChannelAsync('arrivals', {
         name: 'Checkpoint Arrivals',
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#D4893F',
-        sound: 'default',
       });
       // GM messages, hazard/boon events, death/winner & player-count pushes
       // (the geofence + broadcast functions push to channelId 'broadcasts').
@@ -33,7 +33,6 @@ export default function RootLayout() {
         importance: Notifications.AndroidImportance.MAX,
         vibrationPattern: [0, 250, 250, 250],
         lightColor: '#D4893F',
-        sound: 'default',
       });
       /**
        * #114: the two stealth channels.

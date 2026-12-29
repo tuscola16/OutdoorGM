@@ -1,10 +1,10 @@
 import { useState, useEffect, useMemo, useRef } from 'react';
 import {
   View, Text, StyleSheet, TouchableOpacity, Modal,
-  Alert, ScrollView, TextInput, FlatList, Switch,
+  Alert, ScrollView, TextInput, FlatList, Switch, ActivityIndicator, KeyboardAvoidingView,
 } from 'react-native';
 import { SafeAreaView } from 'react-native-safe-area-context';
-import { useRouter, useLocalSearchParams } from 'expo-router';
+import { useRouter, useLocalSearchParams, useIsFocused } from 'expo-router';
 import { Ionicons } from '@expo/vector-icons';
 import * as Haptics from 'expo-haptics';
 import * as Clipboard from 'expo-clipboard';
@@ -92,6 +92,14 @@ export default function GMGameScreen() {
     if (gameId) loadGame(gameId, 'gm');
     return () => clearGame();
   }, [gameId]);
+
+  // Opening the same game twice (a double-tap in My Games) stacks two of these screens, and
+  // leaving the top one clears the shared context under this one. Load it again.
+  const isFocused = useIsFocused();
+  const loaded = !!game && game.id === gameId;
+  useEffect(() => {
+    if (isFocused && gameId && !loaded) loadGame(gameId, 'gm');
+  }, [isFocused, gameId, loaded, loadGame]);
 
   // Warm the GM's location before they open the Play Area editor (#16): with no
   // boundary set yet, resolve a fix now so the map opens centered on them instantly
@@ -551,6 +559,21 @@ export default function GMGameScreen() {
     return playerLocations.filter((l) => !hidden.has(l.userId));
   }, [playerLocations, members, phase]);
 
+  // `gamePhase(null)` is 'setup', so without this a running game that hasn't loaded yet
+  // renders as an unopened one, "Delete game" included.
+  if (!loaded) {
+    return (
+      <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
+        <View style={styles.header}>
+          <TouchableOpacity onPress={() => router.replace('/(app)/games')}>
+            <Ionicons name="arrow-back" size={24} color={Colors.text} />
+          </TouchableOpacity>
+        </View>
+        <ActivityIndicator style={{ flex: 1 }} size="large" color={Colors.primary} />
+      </SafeAreaView>
+    );
+  }
+
   return (
     <SafeAreaView style={styles.safe} edges={['top', 'bottom']}>
       {/* Header */}
@@ -951,7 +974,7 @@ export default function GMGameScreen() {
 
       {/* Rules editor modal */}
       <Modal visible={showRules} transparent animationType="slide" onRequestClose={() => setShowRules(false)}>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Game Rules</Text>
             <Text style={styles.modalSub}>Players see these in their tutorial before the game starts.</Text>
@@ -969,12 +992,12 @@ export default function GMGameScreen() {
               <Button title="Save" onPress={saveRules} loading={busy} fullWidth={false} style={{ flex: 1 }} />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Broadcast composer modal */}
       <Modal visible={showBroadcast} transparent animationType="slide" onRequestClose={() => setShowBroadcast(false)}>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Broadcast to players</Text>
             <Text style={styles.modalSub}>
@@ -998,12 +1021,12 @@ export default function GMGameScreen() {
               <Button title="Send" onPress={sendBroadcastMessage} loading={busy} fullWidth={false} style={{ flex: 1 }} />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Co-GM messages modal (#40) — GM↔GM only, never shown to players */}
       <Modal visible={showGmMessages} transparent animationType="slide" onRequestClose={() => setShowGmMessages(false)}>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Co-GM messages</Text>
             <Text style={styles.modalSub}>
@@ -1042,12 +1065,12 @@ export default function GMGameScreen() {
               <Button title="Send" onPress={sendGmMsg} fullWidth={false} style={{ flex: 1 }} />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* Game settings modal */}
       <Modal visible={showConfig} transparent animationType="slide" onRequestClose={() => setShowConfig(false)}>
-        <View style={styles.modalOverlay}>
+        <KeyboardAvoidingView behavior="padding" style={styles.modalOverlay}>
           <View style={styles.modalContent}>
             <Text style={styles.modalTitle}>Game settings</Text>
             <Text style={styles.modalSub}>Tune the rules for this game. Defaults match the base game.</Text>
@@ -1162,7 +1185,7 @@ export default function GMGameScreen() {
               <Button title="Save" onPress={saveConfig} loading={busy} fullWidth={false} style={{ flex: 1 }} />
             </View>
           </View>
-        </View>
+        </KeyboardAvoidingView>
       </Modal>
 
       {/* #43 Practice readiness — derived GM-side check before a rehearsal run */}
@@ -1490,14 +1513,17 @@ function ResultsView({
 const styles = StyleSheet.create({
   safe: { flex: 1, backgroundColor: Colors.background },
   flex: { flex: 1 },
+  // Wraps: up to eight actions don't fit beside the name, so they take their own row.
   header: {
     flexDirection: 'row',
+    flexWrap: 'wrap',
     alignItems: 'center',
     paddingHorizontal: 16,
     paddingVertical: 12,
-    gap: 12,
+    columnGap: 12,
+    rowGap: 8,
   },
-  headerCenter: { flex: 1 },
+  headerCenter: { flex: 1, minWidth: '70%' },
   gameName: { fontSize: 18, fontWeight: '800', color: Colors.text },
   phaseRow: { flexDirection: 'row', alignItems: 'center', gap: 8, marginTop: 2 },
   gmBadge: { fontSize: 11, color: Colors.secondary, fontWeight: '700', letterSpacing: 1 },
@@ -1532,7 +1558,7 @@ const styles = StyleSheet.create({
   // `flexShrink: 0` so the action icons keep their size and none is clipped off the right
   // edge: a practice game in play with rations shows eight of them, and without this the
   // row competes with the title for width instead of the title yielding first.
-  headerActions: { flexDirection: 'row', gap: 8, flexShrink: 0 },
+  headerActions: { flexDirection: 'row', width: '100%', justifyContent: 'space-between' },
   headerBtn: { padding: 4 },
   headerBadge: {
     position: 'absolute', top: -2, right: -4, backgroundColor: Colors.danger,

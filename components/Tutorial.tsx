@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, Modal, ScrollView, TouchableOpacity, Dimensions,
   NativeSyntheticEvent, NativeScrollEvent,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { Colors } from '@/constants/colors';
 
@@ -85,6 +86,8 @@ export function Tutorial({
       : []),
   ];
   const isLast = index >= slides.length - 1;
+  // Android draws a Modal edge-to-edge, so without this "Skip" sits under the status bar.
+  const insets = useSafeAreaInsets();
 
   function onScroll(e: NativeSyntheticEvent<NativeScrollEvent>) {
     const i = Math.round(e.nativeEvent.contentOffset.x / width);
@@ -99,7 +102,7 @@ export function Tutorial({
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onDone}>
       <View style={styles.container}>
-        <View style={styles.topBar}>
+        <View style={[styles.topBar, { paddingTop: insets.top + 16 }]}>
           <TouchableOpacity onPress={onDone} hitSlop={12}>
             <Text style={styles.skip}>Skip</Text>
           </TouchableOpacity>
@@ -130,7 +133,7 @@ export function Tutorial({
           ))}
         </View>
 
-        <TouchableOpacity style={styles.cta} onPress={next}>
+        <TouchableOpacity style={[styles.cta, { marginBottom: insets.bottom + 24 }]} onPress={next}>
           <Text style={styles.ctaText}>{isLast ? "Got it" : 'Next'}</Text>
         </TouchableOpacity>
       </View>
@@ -140,7 +143,7 @@ export function Tutorial({
 
 const styles = StyleSheet.create({
   container: { flex: 1, backgroundColor: Colors.background },
-  topBar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 24, paddingTop: 16 },
+  topBar: { flexDirection: 'row', justifyContent: 'flex-end', paddingHorizontal: 24 },
   skip: { color: Colors.textSecondary, fontSize: 15, fontWeight: '600' },
   slide: { width, alignItems: 'center', justifyContent: 'center', paddingHorizontal: 40, gap: 20 },
   iconCircle: {
@@ -155,7 +158,7 @@ const styles = StyleSheet.create({
   dot: { width: 8, height: 8, borderRadius: 4, backgroundColor: Colors.border },
   dotActive: { backgroundColor: Colors.primary, width: 20 },
   cta: {
-    marginHorizontal: 24, marginBottom: 40,
+    marginHorizontal: 24,
     backgroundColor: Colors.primary,
     borderRadius: 14, paddingVertical: 16, alignItems: 'center',
   },

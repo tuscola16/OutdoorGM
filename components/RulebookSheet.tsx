@@ -3,6 +3,7 @@ import {
   View, Text, StyleSheet, Modal, TouchableOpacity, ScrollView, TextInput,
   type NativeSyntheticEvent, type NativeScrollEvent,
 } from 'react-native';
+import { useSafeAreaInsets } from 'react-native-safe-area-context';
 import { Ionicons } from '@expo/vector-icons';
 import { collection, onSnapshot, doc, updateDoc, serverTimestamp } from '@react-native-firebase/firestore';
 import { db, Collections } from '@/services/firebase';
@@ -34,6 +35,7 @@ export function RulebookSheet({
   onClose: () => void;
 }) {
   const [rules, setRules] = useState<GameRule[]>([]);
+  const insets = useSafeAreaInsets(); // Android draws a Modal under the status bar
   const [q, setQ] = useState('');
   const [acked, setAcked] = useState(false);
 
@@ -96,7 +98,7 @@ export function RulebookSheet({
 
   return (
     <Modal visible={visible} animationType="slide" onRequestClose={onClose}>
-      <View style={styles.container}>
+      <View style={[styles.container, { paddingTop: insets.top + 12 }]}>
         <View style={styles.header}>
           <Text style={styles.title}>Rules</Text>
           <View style={{ flex: 1 }} />
@@ -157,7 +159,7 @@ export function RulebookSheet({
 }
 
 const styles = StyleSheet.create({
-  container: { flex: 1, backgroundColor: Colors.background, paddingTop: 48 },
+  container: { flex: 1, backgroundColor: Colors.background },
   header: {
     flexDirection: 'row', alignItems: 'center', gap: 8,
     paddingHorizontal: 16, paddingBottom: 12,
