@@ -305,7 +305,13 @@ firebase emulators:start --config firebase.emulator.json
 npm start
 ```
 
-Emulator config auto-connects auth and Firestore to localhost:9099 and localhost:8080 respectively.
+The app connects to all four emulators: auth (9099), Firestore (8080), functions (5001) and
+storage (9199). Three traps:
+- Put **non-blank** dummies in `functions/.secret.local` (gitignored) — `TWILIO_SID=unset`,
+  `TWILIO_TOKEN=unset`, `TWILIO_FROM=unset`. Missing or blank, the emulator fetches the **live** ones.
+- Scheduled functions don't run (no pubsub emulator); call `functions/lib/index.js` exports' `.run()`.
+- `admin.firestore.FieldValue` is undefined inside the functions emulator (it re-binds
+  `admin.firestore` and drops the statics), so callables fail there but work once deployed.
 
 ### Testing the Firestore rules
 
@@ -313,8 +319,7 @@ After any change to `firestore.rules`, run this from `web/` (needs Java; boots t
 ```bash
 npm run test:rules
 ```
-`firebase.emulator.json` names no rules file, so the emulators above allow **everything** and
-tell you nothing about the rules.
+The emulators above load the same rules files, so a denied write there is a real denial.
 
 ### Custom Dev Client Required
 

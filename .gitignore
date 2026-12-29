@@ -43,3 +43,5 @@ expo-env.d.ts
 # them. Real player names + GPS tracks, so these stay out of git deliberately —
 # they are kept locally (and via OneDrive) for tuning the geofence constants.
 field-data/
+functions/.secret.local
+modules/*/android/build/

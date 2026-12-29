@@ -4,7 +4,7 @@ import { getAuth, connectAuthEmulator } from '@react-native-firebase/auth';
 import { initializeFirestore, connectFirestoreEmulator } from '@react-native-firebase/firestore';
 import { getFunctions, connectFunctionsEmulator } from '@react-native-firebase/functions';
 import { getMessaging } from '@react-native-firebase/messaging';
-import { getStorage } from '@react-native-firebase/storage';
+import { getStorage, connectStorageEmulator } from '@react-native-firebase/storage';
 import { initAppCheck } from './appCheck';
 
 // Attest this app to the Firebase backend as early as possible (fire-and-forget;
@@ -52,6 +52,7 @@ if (__DEV__ && process.env.EXPO_PUBLIC_USE_EMULATOR === 'true') {
   connectAuthEmulator(auth, `http://${host}:9099`);
   connectFirestoreEmulator(db, host, 8080);
   connectFunctionsEmulator(functions, host, 5001);
+  connectStorageEmulator(storage, host, 9199);
 }
 
 export const Collections = {

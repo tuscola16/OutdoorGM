@@ -127,6 +127,17 @@ $adb = "$env:ANDROID_HOME\platform-tools\adb.exe"
 If the build fails on the **first run** with a Prefab/CMake error, run Section 2b
 then retry. It will succeed on the second attempt.
 
+If it fails with **"Filename longer than 260 characters"**, the repo's path is too long for the
+C++ build (SDK 57 / new architecture). Build from a copy at a short path — this leaves
+out dependencies' build output and the Play service-account key, and reinstalls dependencies:
+```powershell
+robocopy . C:\ogm /E /XD node_modules .git android ios /XF play-service-account.json .secret.local
+cd C:\ogm; npm ci; npx expo prebuild --platform android; cd android
+.\gradlew assembleDebug -PreactNativeArchitectures=x86_64
+```
+Install the APK, then run Metro from the real repo as usual. Delete `C:\ogm` afterwards. EAS
+builds run on Linux and aren't affected.
+
 To build for a physical device (all ABIs):
 ```powershell
 .\gradlew assembleDebug
@@ -255,7 +266,7 @@ $env:EXPO_PUBLIC_EMULATOR_HOST = "192.168.1.50"
 $env:EXPO_PUBLIC_USE_EMULATOR  = "true"
 npx expo start --dev-client -c
 ```
-…and make sure Windows Firewall allows inbound connections on ports 8080/9099/5001.
+…and make sure Windows Firewall allows inbound connections on ports 8080/9099/5001/9199.
 
 > **Emulator data is separate from production.** The emulators start empty, so
 > there will be no account or games until you create them there. To test against
